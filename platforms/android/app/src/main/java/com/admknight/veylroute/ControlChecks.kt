@@ -36,6 +36,7 @@ object ControlChecks {
         val key = if (mode == RoutingPolicy.SELECTED_APPS) VeylVpnService.TOR_APPS else VeylVpnService.BYPASS
         val packages = RoutingPolicy.routedPackages(mode, prefs.getStringSet(key, emptySet())?.toSet() ?: emptySet(), context.packageName)
         packages.forEach { context.packageManager.getApplicationInfo(it, 0) }
+        val networkPolicy = NetworkPolicy(DnsMode.parse(prefs.getString(NetworkPolicy.DNS_PREF, DnsMode.MAPPED.name) ?: DnsMode.MAPPED.name), NetworkPolicy.hosts(prefs.getString(NetworkPolicy.HOST_PREF, "") ?: ""))
         val bridges = BridgeStore.load(context)
         val countries = RoutingPolicy.countries(prefs.getString(VeylVpnService.EXITS, "") ?: "")
         for (name in listOf("geoip", "geoip6")) context.assets.open("tor-geoip/$name").use { check(it.read() != -1) }
@@ -45,6 +46,7 @@ object ControlChecks {
         return "${if (VpnService.prepare(context) == null) "VPN consent granted" else "VPN consent required"}\n$network\n" +
             "Routing and bridge settings valid · ${BridgePolicy.label(bridges.mode)}\n" +
             "${packages.size} app rules · ${countries.size} selected countries · GeoIP assets present\n" +
+            "${networkPolicy.dns.title} · ${networkPolicy.bypass.size} exact host exceptions\n" +
             "Preflight does not verify Tor, DNS or leak protection."
     }
 
@@ -59,7 +61,7 @@ object ControlChecks {
         return result
     }
 
-    data class Update(val summary: String, val url: String?)
+    data class Update(val summary: String, val url: String?, val asset: VerifiedUpdate.Asset? = null)
     fun androidUpdate(): Update {
         val releases = JSONArray(httpsJson("https://api.github.com/repos/admknight/VeylRoute/releases?per_page=100"))
         val candidates = (0 until releases.length()).map { releases.getJSONObject(it) }.filter {
@@ -69,6 +71,14 @@ object ControlChecks {
         }.sortedWith(compareByDescending<JSONObject> { it.optString("published_at") })
         val latest = candidates.firstOrNull() ?: return Update("No stable Android release is published.", null)
         val tag = latest.getString("tag_name")
-        return Update("Stable Android release listed: $tag. Installation requires signature and checksum qualification.", "https://github.com/admknight/VeylRoute/releases/tag/$tag")
+        val name = "VeylRoute-Android-${tag.removePrefix("android-v")}-GitHub.apk"
+        val assets = latest.getJSONArray("assets")
+        val list = (0 until assets.length()).map { assets.getJSONObject(it) }
+        val apk = list.singleOrNull { it.optString("name") == name }
+        val sum = list.singleOrNull { it.optString("name") == "SHA256SUMS-Android.txt" }
+        val digest = apk?.optString("digest")?.takeIf { it.startsWith("sha256:") }?.removePrefix("sha256:")
+        val url = "https://github.com/admknight/VeylRoute/releases/tag/$tag"
+        val asset = if (apk != null && sum != null && digest != null && Regex("[0-9a-f]{64}").matches(digest)) VerifiedUpdate.Asset(tag,name,apk.getString("browser_download_url"),digest,sum.getString("browser_download_url")) else null
+        return Update(if (asset == null) "Stable Android release $tag lacks required verified update metadata." else "Stable Android release $tag has candidate update metadata.", url, asset)
     }
 }

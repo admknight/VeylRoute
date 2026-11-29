@@ -23,8 +23,8 @@
             android:permission="android.permission.BIND_VPN_SERVICE"
             android:foregroundServiceType="systemExempted">
             <intent-filter><action android:name="android.net.VpnService" /></intent-filter>
-            <!-- Do not advertise Always-on until process-death/lockdown tests pass. -->
-            <meta-data android:name="android.net.VpnService.SUPPORTS_ALWAYS_ON" android:value="false" />
+            <!-- Development candidate: Android system Always-on opt-in. Lockdown/device recovery remains unqualified. -->
+            <meta-data android:name="android.net.VpnService.SUPPORTS_ALWAYS_ON" android:value="true" />
         </service>
     </application>
 </manifest>

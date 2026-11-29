@@ -69,6 +69,13 @@ class MainActivity : ComponentActivity() {
         var availability by remember { mutableStateOf<Map<String, Int>?>(null) }
         var availabilityNote by remember { mutableStateOf("Availability unknown. Refresh while disconnected.") }
         var update by remember { mutableStateOf(ControlChecks.Update("Not checked", null)) }
+        var stagedUpdate by remember { mutableStateOf<java.io.File?>(null) }
+        var updateMessage by remember { mutableStateOf("") }
+        var dnsMode by remember { mutableStateOf(runCatching { DnsMode.parse(prefs.getString(NetworkPolicy.DNS_PREF, DnsMode.MAPPED.name) ?: DnsMode.MAPPED.name) }.getOrDefault(DnsMode.MAPPED)) }
+        var hostText by remember { mutableStateOf(prefs.getString(NetworkPolicy.HOST_PREF, "") ?: "") }
+        var networkMessage by remember { mutableStateOf("") }
+        var networkDirty by remember { mutableStateOf(false) }
+        var autoReconnect by remember { mutableStateOf(prefs.getBoolean(VeylVpnService.AUTO_RECONNECT, false)) }
         var randomExit by remember { mutableStateOf(prefs.getBoolean(VeylVpnService.RANDOM_EXIT, false)) }
         val scope = rememberCoroutineScope()
         val status by SessionState.status
@@ -129,7 +136,7 @@ class MainActivity : ComponentActivity() {
                             Spacer(Modifier.height(16.dp))
                             InfoCard("Connection setup", (if (routingMode == RoutingPolicy.SELECTED_APPS) "Selected apps only" else "System-wide") + " · " + BridgePolicy.label(bridgeMode))
                             if (bridgeDirty) Text("Save bridge changes before connecting.", color = Cyan)
-                            Button(onClick = { consentNotice = true }, enabled = !status.active && BuildConfig.DEBUG && !bridgeDirty && !checking && (routingMode != RoutingPolicy.SELECTED_APPS || torApps.isNotEmpty()), modifier = Modifier.fillMaxWidth()) { Text("Connect (development)") }
+                            Button(onClick = { consentNotice = true }, enabled = !status.active && BuildConfig.DEBUG && !bridgeDirty && !networkDirty && !checking && (routingMode != RoutingPolicy.SELECTED_APPS || torApps.isNotEmpty()), modifier = Modifier.fillMaxWidth()) { Text("Connect (development)") }
                             if (routingMode == RoutingPolicy.SELECTED_APPS && torApps.isEmpty()) Text("Choose apps on the Apps page first.", color = Cyan)
                             OutlinedButton(onClick = { stopNotice = true }, enabled = status.active && status.phase != Phase.STOPPING, modifier = Modifier.fillMaxWidth()) { Text(if (status.phase == Phase.STARTING) "Cancel connection" else "Stop VPN") }
                             OutlinedButton(onClick = { command(VeylVpnService.NEW_CIRCUIT) }, enabled = status.phase == Phase.TEST_ROUTING, modifier = Modifier.fillMaxWidth()) { Text("New Circuit") }
@@ -308,14 +315,39 @@ class MainActivity : ComponentActivity() {
                             }, modifier = Modifier.fillMaxWidth()) { Text("Run preflight") }
                             InfoCard("Exit path", SessionState.probe.value)
                             OutlinedButton(enabled = status.phase == Phase.TEST_ROUTING, onClick = { command(VeylVpnService.HEALTH) }, modifier = Modifier.fillMaxWidth()) { Text("Verify Tor SOCKS exit") }
-                            InfoCard("DNS / IPv6", "Mapped DNS and dual-stack TUN configured. Independent DNS and IPv6 leak tests: NOT RUN. An exit-IP check does not prove leak freedom.")
+                            InfoCard("DNS / IPv6", "Saved DNS policy: ${dnsMode.title}. Dual-stack capture is configured. Independent DNS and IPv6 leak tests: NOT RUN. An exit-IP check does not prove leak freedom.")
                             InfoCard("Recovery", "During a circuit interruption the service attempts to restore forwarding only when Tor reports ready. If startup fails or the connection stays blocked, stop explicitly and reconnect. Android process-death, Always-on and lockdown are not qualified.")
                             OutlinedButton(enabled = status.active && status.phase != Phase.STOPPING, onClick = { stopNotice = true }, modifier = Modifier.fillMaxWidth()) { Text("Stop / recover connectivity") }
                         }
                         Page.SETTINGS -> {
                             InfoCard("Traffic capture", "Both IP families are routed to the test TUN. Explicitly excluded or non-selected apps and the engine UID use normal connectivity. Always-on/lockdown and crash recovery are not yet qualified.")
-                            InfoCard("DNS", "Tor mapped DNS is the only supported routing policy. External DNS provider selection is not implemented safely in this engine; do not change it as an IP-routing workaround.")
-                            InfoCard("Website bypass", "Not supported. Shared-IP or CDN exceptions could route unintended sites directly. Use explicit app-level bypass instead.")
+                            Text("DNS policy", fontWeight = FontWeight.SemiBold)
+                            DnsMode.entries.forEach { mode ->
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    RadioButton(selected = dnsMode == mode, enabled = !status.active, onClick = { dnsMode = mode; networkDirty = true })
+                                    Text(mode.title)
+                                }
+                            }
+                            Text("DoH modes send only virtual DNS requests through Tor. Other UDP is blocked; apps using their own DNS may not use this provider. Actual device DNS containment is not verified.", color = Muted)
+                            Text("Direct HTTPS host exceptions", fontWeight = FontWeight.SemiBold)
+                            OutlinedTextField(value = hostText, onValueChange = { hostText = it; networkDirty = true }, enabled = !status.active, label = { Text("Exact domain names, one per line") }, minLines = 3, modifier = Modifier.fillMaxWidth())
+                            Text("Optional, mapped DNS only. Explicit hostname-form TCP/443 connections to listed public IPv4 hosts use direct connectivity including DNS lookup. IP-only connections, other ports, and unmatched hosts stay on Tor. This is not URL/path or virtual-host isolation. Leave empty for privacy.", color = Muted)
+                            Button(enabled = !status.active, onClick = {
+                                networkMessage = try {
+                                    val policy = NetworkPolicy(dnsMode, NetworkPolicy.hosts(hostText))
+                                    check(prefs.edit().putString(NetworkPolicy.DNS_PREF, policy.dns.name).putString(NetworkPolicy.HOST_PREF, policy.bypass.sorted().joinToString("\n")).commit())
+                                    hostText = policy.bypass.sorted().joinToString("\n")
+                                    networkDirty = false
+                                    "Saved for next connection."
+                                } catch (e: Exception) { "Invalid settings: ${e.message ?: "review DNS and host entries"}" }
+                            }, modifier = Modifier.fillMaxWidth()) { Text("Save network policy") }
+                            if (networkMessage.isNotBlank()) Text(networkMessage, color = Cyan)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(checked = autoReconnect, enabled = !status.active, onCheckedChange = { autoReconnect = it; prefs.edit().putBoolean(VeylVpnService.AUTO_RECONNECT, it).apply() })
+                                Text("Request reconnect after Android service restart")
+                            }
+                            OutlinedButton(onClick = { runCatching { startActivity(Intent(android.provider.Settings.ACTION_VPN_SETTINGS)) } }, modifier = Modifier.fillMaxWidth()) { Text("Android Always-on / lockdown settings") }
+                            Text("Android controls Always-on and lockdown. Use system-wide without direct exceptions for lockdown. Crash and process-death behavior still requires qualification.", color = Muted)
                             OutlinedButton(onClick = { page = Page.HELP }, modifier = Modifier.fillMaxWidth()) { Text("Setup and troubleshooting") }
                             InfoCard("Distribution", "Channel: ${BuildConfig.FLAVOR}. Release variants intentionally disabled.")
                         }
@@ -327,16 +359,37 @@ class MainActivity : ComponentActivity() {
                                 OutlinedButton(enabled = !status.active && !checking, onClick = {
                                     checking = true
                                     scope.launch {
+                                        stagedUpdate = null; updateMessage = ""
                                         update = try { withContext(Dispatchers.IO) { ControlChecks.androidUpdate() } }
                                         catch (_: Exception) { ControlChecks.Update("Update check failed.", null) }
                                         finally { checking = false }
                                     }
                                 }, modifier = Modifier.fillMaxWidth()) { Text("Check for Android updates") }
+                                update.asset?.let { asset ->
+                                    Button(enabled = !status.active && !checking, onClick = {
+                                        checking = true; stagedUpdate = null; updateMessage = "Downloading and verifying APK…"
+                                        scope.launch {
+                                            try { stagedUpdate = withContext(Dispatchers.IO) { VerifiedUpdate.stage(this@MainActivity, asset) }; updateMessage = "Verified checksum, package, version and signing certificate." }
+                                            catch (_: Exception) { updateMessage = "Update could not be verified. No installation performed." }
+                                            finally { checking = false }
+                                        }
+                                    }, modifier = Modifier.fillMaxWidth()) { Text("Download and verify update") }
+                                    stagedUpdate?.let { file -> OutlinedButton(enabled = !status.active && !checking, onClick = {
+                                        checking = true
+                                        scope.launch {
+                                            try { val install = withContext(Dispatchers.IO) { VerifiedUpdate.install(this@MainActivity, asset,file) }; if (!SessionState.status.value.active) startActivity(install) }
+                                            catch (_: Exception) { updateMessage = "Install not started. Check VPN state, signing and Android install permission." }
+                                            finally { checking = false }
+                                        }
+                                    }, modifier = Modifier.fillMaxWidth()) { Text("Install verified APK (Android confirmation)") } }
+                                    OutlinedButton(enabled = !status.active, onClick = { runCatching { startActivity(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName"))) } }, modifier = Modifier.fillMaxWidth()) { Text("Android install permission") }
+                                }
+                                if (updateMessage.isNotBlank()) Text(updateMessage, color = Muted)
                                 update.url?.let { link -> OutlinedButton(enabled = !status.active, onClick = {
                                     runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link))) }
                                 }, modifier = Modifier.fillMaxWidth()) { Text("View release") } }
                             } else InfoCard("Google Play", "Updates for this variant must be provided by Google Play. No sideload updater.")
-                            Text("Automatic installation and component maintenance remain gated on production signing, verified artifact integrity and upgrade tests.", color = Muted)
+                            Text("GitHub updates require verified APK metadata, SHA-256 manifest, matching signer and Android installation confirmation. Native components are updated atomically with the APK; no independent native binary replacement. Production upgrade and signing still require qualification.", color = Muted)
                         }
                         Page.HELP -> {
                             InfoCard("1 · Connection method", "Choose private obfs4, WebTunnel, Snowflake or automatic bridges on Bridges. Use Direct Tor only if suitable for your network. Save the configuration.")

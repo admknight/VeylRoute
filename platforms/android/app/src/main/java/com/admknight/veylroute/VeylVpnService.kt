@@ -43,6 +43,8 @@ class VeylVpnService : VpnService() {
         const val BYPASS = "bypass_apps"
         const val ROUTING_MODE = "routing_mode"
         const val TOR_APPS = "tor_apps"
+        const val AUTO_RECONNECT = "auto_reconnect"
+        const val SESSION_REQUESTED = "session_requested"
         private const val CHANNEL = "veylroute_vpn_dev"
         private const val NOTIFICATION = 1001
     }
@@ -63,6 +65,9 @@ class VeylVpnService : VpnService() {
     private var receiverRegistered = false
     @Volatile private var startupFailure: String? = null
     @Volatile private var runtimeTorrc: File? = null
+    private var policyProxy: PolicyProxy? = null
+    private var networkPolicy = NetworkPolicy(DnsMode.MAPPED, emptySet())
+    private var autoReconnect = false
     private val torEvents = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             if (intent.action == TorService.ACTION_ERROR && !stopping.get()) {
@@ -96,9 +101,14 @@ class VeylVpnService : VpnService() {
             NEW_CIRCUIT -> if (started.get() && !stopping.get()) worker.execute { requestCircuit() }
             HEALTH -> if (started.get() && !stopping.get()) probeExit(false)
             START -> if (started.compareAndSet(false, true)) startSession()
-            else -> if (!started.get()) stopSelf()
+            else -> {
+                val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+                val permittedRestart = isAlwaysOn || (intent == null && prefs.getBoolean(AUTO_RECONNECT, false) && prefs.getBoolean(SESSION_REQUESTED, false))
+                if (permittedRestart && started.compareAndSet(false, true)) startSession()
+                else if (!started.get()) stopSelf()
+            }
         }
-        return START_NOT_STICKY
+        return if (started.get() && !stopping.get() && (autoReconnect || isAlwaysOn)) START_STICKY else START_NOT_STICKY
     }
 
     private fun startSession() {
@@ -115,11 +125,15 @@ class VeylVpnService : VpnService() {
                 startForeground(NOTIFICATION, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED)
             } else startForeground(NOTIFICATION, n)
             val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+            autoReconnect = prefs.getBoolean(AUTO_RECONNECT, false)
+            networkPolicy = NetworkPolicy(DnsMode.parse(prefs.getString(NetworkPolicy.DNS_PREF, DnsMode.MAPPED.name) ?: DnsMode.MAPPED.name), NetworkPolicy.hosts(prefs.getString(NetworkPolicy.HOST_PREF, "") ?: ""))
             val countries = RoutingPolicy.chooseExits(RoutingPolicy.countries(prefs.getString(EXITS, "") ?: ""), prefs.getBoolean(RANDOM_EXIT, false))
             SessionState.resetDiagnostics(countries)
             val mode = prefs.getString(ROUTING_MODE, RoutingPolicy.SYSTEM_WIDE) ?: RoutingPolicy.SYSTEM_WIDE
             val routingKey = if (mode == RoutingPolicy.SELECTED_APPS) TOR_APPS else BYPASS
             val packages = RoutingPolicy.routedPackages(mode, prefs.getStringSet(routingKey, emptySet())?.toSet() ?: emptySet(), packageName)
+            // Never silently rewrite the user routing policy for lockdown.
+            check(!isLockdownEnabled || (mode == RoutingPolicy.SYSTEM_WIDE && packages.isEmpty() && networkPolicy.bypass.isEmpty())) { "Lockdown requires system-wide routing without direct exceptions" }
             // Establish capture before Tor bootstrap; do not call allowBypass().
             val builder = Builder().setSession("VeylRoute development VPN").setMtu(RoutingPolicy.MTU)
                 .addAddress(RoutingPolicy.TUN_IPV4, 24).addRoute("0.0.0.0", 0)
@@ -134,6 +148,7 @@ class VeylVpnService : VpnService() {
                 packages.sorted().forEach { builder.addDisallowedApplication(it) }
             }
             tun = builder.establish() ?: error("VPN permission revoked")
+            prefs.edit().putBoolean(SESSION_REQUESTED, true).commit()
             startedAt = android.os.SystemClock.elapsedRealtime()
             publish(Phase.STARTING, "TUN established. Waiting for Tor; captured traffic is blocked.")
             worker.execute {
@@ -246,10 +261,15 @@ class VeylVpnService : VpnService() {
                 if (forwarding && (lastPort != port || !TProxyService.TProxyIsRunning())) stopForwarding()
                 if (!forwarding) {
                     val cfg = File(filesDir, "tunnel-dev.yml")
-                    cfg.writeText(RoutingPolicy.tunnelConfig(requireNotNull(port)))
+                    val torPort = requireNotNull(port)
+                    // Mapped-only default preserves the previously tested configuration. Optional policies use the authenticated boundary.
+                    val proxy = if (networkPolicy.dns != DnsMode.MAPPED || networkPolicy.bypass.isNotEmpty()) PolicyProxy(torPort, networkPolicy) else null
+                    policyProxy = proxy
+                    writeAtomic(cfg) { it.write(RoutingPolicy.tunnelConfig(proxy?.port ?: torPort, networkPolicy, proxy?.username, proxy?.password).toByteArray(Charsets.UTF_8)) }
                     val fd = tun?.fd ?: return
                     forwarding = TProxyService.TProxyStartService(cfg.absolutePath, fd)
                     lastPort = port
+                    if (!forwarding) { policyProxy?.close(); policyProxy = null }
                 }
                 if (!forwarding || !TProxyService.TProxyIsRunning()) {
                     publish(Phase.BLOCKED, "Tunnel worker unavailable; captured traffic blocked.", 100)
@@ -306,16 +326,22 @@ class VeylVpnService : VpnService() {
             // External descriptor remains owned by this VPN service.
             try { TProxyService.TProxyStopService() } catch (_: Exception) {} catch (_: LinkageError) {}
         }
+        policyProxy?.close()
+        policyProxy = null
+        runCatching { AtomicFile(File(filesDir, "tunnel-dev.yml")).delete() }
         forwarding = false
         lastPort = null
     }
 
     private fun stopSession() {
         if (!stopping.compareAndSet(false, true)) return
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(SESSION_REQUESTED, false).commit()
         publish(Phase.STOPPING, "Stopping test VPN. Direct connectivity will resume.")
         worker.shutdownNow()
         probes.shutdownNow()
         Thread {
+            // Wait for startup/configuration work to finish before deleting runtime files.
+            runCatching { worker.awaitTermination(15, TimeUnit.SECONDS) }
             stopForwarding()
             runCatching { BridgeTransport.stop() }
             main.post {
@@ -344,6 +370,7 @@ class VeylVpnService : VpnService() {
     }
 
     override fun onRevoke() {
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(SESSION_REQUESTED, false).commit()
         stopSession()
     }
 
