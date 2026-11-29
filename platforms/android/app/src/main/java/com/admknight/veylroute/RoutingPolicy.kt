@@ -4,6 +4,8 @@ import java.util.Locale
 
 /** Candidate-only policy. Runtime readiness is distinct from release qualification. */
 object RoutingPolicy {
+    const val SYSTEM_WIDE = "system_wide"
+    const val SELECTED_APPS = "selected_apps"
     const val VPN_QUALIFIED = false
     const val UPDATES_ENABLED = false
     const val TUN_IPV4 = "198.18.0.1"
@@ -22,6 +24,13 @@ object RoutingPolicy {
     fun validateBypass(packages: Set<String>, ownPackage: String): Set<String> =
         packages.toSet().also { require(it.all { name -> name != ownPackage && packagePattern.matches(name) }) }
 
+    fun routedPackages(mode: String, selected: Set<String>, ownPackage: String): Set<String> {
+        require(mode in setOf(SYSTEM_WIDE, SELECTED_APPS)) { "Invalid routing mode." }
+        val valid = validateBypass(selected, ownPackage)
+        require(mode != SELECTED_APPS || valid.isNotEmpty()) { "Select at least one app to route through Tor." }
+        return valid
+    }
+
     fun startupFailureLabel(stage: String, reason: String): String =
         "Startup failed at $stage ($reason). Captured traffic remains blocked. Stop VPN before retrying."
 
@@ -34,7 +43,7 @@ object RoutingPolicy {
             Regex("127\\.0\\.0\\.1:([0-9]{1,5})").matchEntire(text)?.groupValues?.get(1)?.toIntOrNull()
         }?.takeIf { it in 1024..65535 }
 
-    fun torConfig(countries: Set<String>, geoip: String?, geoip6: String?): String {
+    fun torConfig(countries: Set<String>, geoip: String?, geoip6: String?, bridgeMode: String = BridgePolicy.DIRECT, bridges: List<String> = emptyList(), bridgePort: Int? = null): String {
         require(countries.all(isoCountries::contains))
         fun quote(path: String): String {
             require(path.none { it == '\n' || it == '\r' || it == '"' || it == '\\' })
@@ -46,6 +55,7 @@ object RoutingPolicy {
             appendLine("ClientOnly 1")
             appendLine("SafeLogging 1")
             appendLine("Log notice stdout")
+            BridgePolicy.torLines(bridgeMode, bridges, bridgePort).forEach { appendLine(it) }
             if (countries.isNotEmpty()) {
                 require(!geoip.isNullOrBlank() && !geoip6.isNullOrBlank())
                 appendLine("GeoIPFile " + quote(geoip))

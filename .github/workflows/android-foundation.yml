@@ -54,11 +54,12 @@ jobs:
               unzip -Z1 "$apk" | grep -Fx "lib/$abi/libtor.so"
               unzip -Z1 "$apk" | grep -Fx "lib/$abi/libhev-socks5-tunnel.so"
             done
-            aapt2="$(find "$ANDROID_HOME/build-tools" -name aapt2 -type f | sort -V | tail -1)"
-            test -x "$aapt2"
-            "$aapt2" dump resources "$apk" > "resources-$flavor.txt"
-            grep -E 'raw/geoip([[:space:]]|$)' "resources-$flavor.txt"
-            grep -E 'raw/geoip6([[:space:]]|$)' "resources-$flavor.txt"
+            unzip -Z1 "$apk" | grep -Fx "assets/tor-geoip/geoip"
+            unzip -Z1 "$apk" | grep -Fx "assets/tor-geoip/geoip6"
+            for abi in arm64-v8a armeabi-v7a x86_64; do
+              unzip -Z1 "$apk" | grep -Fx "lib/$abi/libgojni.so"
+            done
+            python3 -c 'import sys,zipfile,hashlib; z=zipfile.ZipFile(sys.argv[1]); expected={"geoip":(9895356,"268ae8a544cd6175f2a8aa5501bcbe191ec47562"),"geoip6":(16342488,"8771aa3058e386d645113da537a394231e5a191b")}; assert all(len(d:=z.read("assets/tor-geoip/"+n))==s and hashlib.sha1(("blob %d\x00"%s).encode()+d).hexdigest()==h for n,(s,h) in expected.items())' "$apk"
             cp "$apk" "VeylRoute-Android-1.0.0-dev-$flavor-debug.apk"
           done
           grep -F 'variant.enable = false' platforms/android/app/build.gradle

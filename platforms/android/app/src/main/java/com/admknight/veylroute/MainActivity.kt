@@ -2,6 +2,7 @@ package com.admknight.veylroute
 
 import android.app.Activity
 import android.content.Intent
+import android.net.Uri
 import android.net.VpnService
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -59,6 +60,13 @@ class MainActivity : ComponentActivity() {
         val status by SessionState.status
         var exits by remember { mutableStateOf(prefs.getString(VeylVpnService.EXITS, "") ?: "") }
         var bypass by remember { mutableStateOf(prefs.getStringSet(VeylVpnService.BYPASS, emptySet())?.toSet() ?: emptySet()) }
+        var routingMode by remember { mutableStateOf(prefs.getString(VeylVpnService.ROUTING_MODE, RoutingPolicy.SYSTEM_WIDE) ?: RoutingPolicy.SYSTEM_WIDE) }
+        var torApps by remember { mutableStateOf(prefs.getStringSet(VeylVpnService.TOR_APPS, emptySet())?.toSet() ?: emptySet()) }
+        val loadedBridge = remember { runCatching { BridgeStore.load(this) } }
+        var bridgeMode by remember { mutableStateOf(loadedBridge.getOrNull()?.mode ?: BridgePolicy.DIRECT) }
+        var bridgeText by remember { mutableStateOf(loadedBridge.getOrNull()?.lines?.joinToString("\n") ?: "") }
+        var bridgeMessage by remember { mutableStateOf(if (loadedBridge.isFailure) "Saved bridge settings could not be opened. Re-enter and save them." else "") }
+        var bridgeDirty by remember { mutableStateOf(false) }
         var countrySearch by remember { mutableStateOf("") }
         var appSearch by remember { mutableStateOf("") }
         var exitError by remember { mutableStateOf<String?>(null) }
@@ -97,7 +105,10 @@ class MainActivity : ComponentActivity() {
                                 Text("Bootstrap: ${status.progress}%", color = Muted)
                             }
                             Spacer(Modifier.height(16.dp))
-                            Button(onClick = { consentNotice = true }, enabled = !status.active && BuildConfig.DEBUG, modifier = Modifier.fillMaxWidth()) { Text("Start development VPN") }
+                            InfoCard("Connection setup", (if (routingMode == RoutingPolicy.SELECTED_APPS) "Selected apps only" else "System-wide") + " · " + if (bridgeMode == BridgePolicy.OBFS4) "obfs4 bridges" else "Direct Tor")
+                            if (bridgeDirty) Text("Save bridge changes before connecting.", color = Cyan)
+                            Button(onClick = { consentNotice = true }, enabled = !status.active && BuildConfig.DEBUG && !bridgeDirty && (routingMode != RoutingPolicy.SELECTED_APPS || torApps.isNotEmpty()), modifier = Modifier.fillMaxWidth()) { Text("Connect (development)") }
+                            if (routingMode == RoutingPolicy.SELECTED_APPS && torApps.isEmpty()) Text("Choose apps on the Apps page first.", color = Cyan)
                             OutlinedButton(onClick = { stopNotice = true }, enabled = status.active && status.phase != Phase.STOPPING, modifier = Modifier.fillMaxWidth()) { Text("Stop VPN") }
                             OutlinedButton(onClick = { command(VeylVpnService.NEW_CIRCUIT) }, enabled = status.phase == Phase.TEST_ROUTING, modifier = Modifier.fillMaxWidth()) { Text("New Circuit") }
                             InfoCard("Qualification", "Test build only. Do not rely on this application for anonymity. Tor does not carry arbitrary UDP; DNS, IPv6 and recovery require device testing.")
@@ -143,29 +154,45 @@ class MainActivity : ComponentActivity() {
                             if (saved) Text("Saved. Applies on next connection.", color = Cyan)
                         }
                         Page.APPS -> {
-                            Text("Excluded apps use direct connectivity. VeylRoute itself is excluded for Tor transport. Only apps visible through Android's launcher query are listed. Changes apply on next start.", color = Muted)
+                            Text("Routing mode", fontWeight = FontWeight.SemiBold)
+                            listOf(RoutingPolicy.SYSTEM_WIDE to "System-wide with direct bypass", RoutingPolicy.SELECTED_APPS to "Selected apps only").forEach { (mode, label) ->
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    RadioButton(selected = routingMode == mode, enabled = !status.active, onClick = {
+                                        routingMode = mode
+                                        prefs.edit().putString(VeylVpnService.ROUTING_MODE, mode).apply()
+                                    })
+                                    Text(label)
+                                }
+                            }
+                            val selectedOnly = routingMode == RoutingPolicy.SELECTED_APPS
+                            val currentApps = if (selectedOnly) torApps else bypass
+                            val selectionKey = if (selectedOnly) VeylVpnService.TOR_APPS else VeylVpnService.BYPASS
+                            fun setApps(value: Set<String>) {
+                                if (selectedOnly) torApps = value else bypass = value
+                                prefs.edit().putStringSet(selectionKey, value).apply()
+                            }
+                            Text(if (selectedOnly) "Only checked apps are captured by the VPN. Other apps use normal connectivity." else "Checked apps bypass Tor and use normal connectivity.", color = Muted)
+                            Text("VeylRoute itself is excluded for Tor transport. Only launcher-visible apps are listed. Changes apply on next start.", color = Muted)
                             val apps = remember {
                                 val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
                                 packageManager.queryIntentActivities(launcher, 0)
                                     .map { it.activityInfo.packageName to it.loadLabel(packageManager).toString() }
                                     .filter { it.first != packageName }.distinctBy { it.first }.sortedBy { it.second.lowercase() }
                             }
-                            if (bypass.any { name -> apps.none { it.first == name } }) {
+                            if (currentApps.any { name -> apps.none { it.first == name } }) {
                                 OutlinedButton(enabled = !status.active, onClick = {
-                                    bypass = bypass.filter { name -> apps.any { it.first == name } }.toSet()
-                                    prefs.edit().putStringSet(VeylVpnService.BYPASS, bypass).apply()
+                                    setApps(currentApps.filter { name -> apps.any { it.first == name } }.toSet())
                                 }) { Text("Remove unavailable app selections") }
                             }
                             if (status.active) Text("Stop VPN before changing routing settings.", color = Cyan)
                             OutlinedTextField(value = appSearch, onValueChange = { appSearch = it }, label = { Text("Search installed apps") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                            Text("${bypass.size} apps excluded", color = Muted)
+                            Text("${currentApps.size} apps " + if (selectedOnly) "selected for Tor" else "excluded", color = Muted)
                             val filtered = apps.filter { (name, label) -> name.contains(appSearch, ignoreCase = true) || label.contains(appSearch, ignoreCase = true) }
                             if (filtered.isEmpty()) Text("No matching apps.", color = Muted)
                             filtered.forEach { (name, label) ->
                                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                    Checkbox(checked = name in bypass, enabled = !status.active, onCheckedChange = { checked ->
-                                        bypass = if (checked) bypass + name else bypass - name
-                                        prefs.edit().putStringSet(VeylVpnService.BYPASS, bypass).apply()
+                                    Checkbox(checked = name in currentApps, enabled = !status.active, onCheckedChange = { checked ->
+                                        setApps(if (checked) currentApps + name else currentApps - name)
                                     })
                                     Column {
                                         Text(label)
@@ -174,7 +201,57 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                         }
-                        Page.BRIDGES -> InfoCard("obfs4", "Transport integration and secure bridge storage remain a v1.0 release gate. Do not use direct Tor where it is unsuitable.")
+                        Page.BRIDGES -> {
+                            Text("Connection method", fontWeight = FontWeight.SemiBold)
+                            listOf(BridgePolicy.DIRECT to "Direct Tor", BridgePolicy.OBFS4 to "Private obfs4 bridges").forEach { (mode, label) ->
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    RadioButton(selected = bridgeMode == mode, enabled = !status.active, onClick = { bridgeMode = mode; bridgeDirty = true; bridgeMessage = "" })
+                                    Text(label)
+                                }
+                            }
+                            Text("Paste complete obfs4 bridge lines, one per line. Your saved list is encrypted with Android Keystore. Bridge details are not included in activity logs.", color = Muted)
+                            OutlinedTextField(value = bridgeText, onValueChange = { bridgeText = it.take(32768); bridgeDirty = true; bridgeMessage = "" },
+                                label = { Text("Private bridge lines") }, enabled = !status.active, minLines = 5, maxLines = 8, modifier = Modifier.fillMaxWidth())
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                TextButton(enabled = !status.active, onClick = {
+                                    val clip = getSystemService(android.content.ClipboardManager::class.java).primaryClip
+                                    val value = clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()
+                                    if (value != null) { bridgeText = value.take(32768); bridgeDirty = true; bridgeMessage = "" }
+                                    else bridgeMessage = "No bridge text found on clipboard."
+                                }) { Text("Paste") }
+                                TextButton(enabled = !status.active, onClick = {
+                                    bridgeMessage = try {
+                                        val lines = BridgePolicy.parse(bridgeText)
+                                        BridgePolicy.validateMode(bridgeMode, lines)
+                                        "Format valid: ${lines.size} bridge(s). Connectivity not tested."
+                                    } catch (e: IllegalArgumentException) { e.message ?: "Invalid bridge format." }
+                                }) { Text("Validate") }
+                                TextButton(enabled = !status.active, onClick = { bridgeText = ""; bridgeDirty = true; bridgeMessage = "Save to apply the cleared list." }) { Text("Clear") }
+                            }
+                            Button(enabled = !status.active, onClick = {
+                                bridgeMessage = try {
+                                    val value = BridgeStore.save(this@MainActivity, bridgeMode, bridgeText)
+                                    bridgeText = value.lines.joinToString("\n")
+                                    bridgeDirty = false
+                                    "Saved ${value.lines.size} bridge(s). Applies on next connection."
+                                } catch (e: IllegalArgumentException) { e.message ?: "Invalid bridge settings." }
+                                catch (_: Exception) { "Could not save encrypted bridge settings." }
+                            }, modifier = Modifier.fillMaxWidth()) { Text("Save bridge settings") }
+                            if (bridgeMessage.isNotBlank()) Text(bridgeMessage, color = Cyan)
+                            Spacer(Modifier.height(16.dp))
+                            Text("Get new bridges", fontWeight = FontWeight.SemiBold)
+                            Text("These external services are operated by the Tor Project. Request obfs4 lines and paste them above. The bot accepts /obfs4. Email requests use Gmail or Riseup.", color = Muted)
+                            listOf("Official bridge website" to "https://bridges.torproject.org/",
+                                "Telegram bridge bot" to "https://t.me/GetBridgesBot",
+                                "Email bridge request" to "mailto:bridges@torproject.org?subject=get%20transport%20obfs4",
+                                "Tor bridge help" to "https://support.torproject.org/tor-browser/circumvention/getting-bridges/").forEach { (label, link) ->
+                                OutlinedButton(onClick = {
+                                    try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link))) }
+                                    catch (_: Exception) { bridgeMessage = "Cannot open this service on the device." }
+                                }, modifier = Modifier.fillMaxWidth()) { Text(label) }
+                            }
+                            InfoCard("Transport status", "obfs4 is integrated as a development candidate. No silent direct-Tor fallback. WebTunnel and Snowflake remain pending.")
+                        }
                         Page.SETTINGS -> {
                             InfoCard("Traffic capture", "Both IP families are routed to the test TUN. Only explicitly excluded apps and the engine UID bypass it. Always-on/lockdown and crash recovery are not yet qualified.")
                             Spacer(Modifier.height(12.dp))
@@ -196,7 +273,7 @@ class MainActivity : ComponentActivity() {
             }
             }
             if (consentNotice) AlertDialog(onDismissRequest = { consentNotice = false }, title = { Text("Development VPN") },
-                text = { Text("This is an unqualified test build. Do not rely on it for privacy. Captured apps may lose connectivity; bypassed apps and VeylRoute itself use direct networking. Continue only for controlled testing.") },
+                text = { Text("This is an unqualified test build. Do not rely on it for privacy. Captured apps may lose connectivity; explicitly excluded or non-selected apps and VeylRoute itself use normal networking. Continue only for controlled testing.") },
                 confirmButton = { TextButton(onClick = { consentNotice = false; connect() }) { Text("Start test") } },
                 dismissButton = { TextButton(onClick = { consentNotice = false }) { Text("Cancel") } })
             if (stopNotice) AlertDialog(onDismissRequest = { stopNotice = false }, title = { Text("Stop VPN?") },

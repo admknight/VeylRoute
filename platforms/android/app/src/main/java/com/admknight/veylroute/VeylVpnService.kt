@@ -39,6 +39,8 @@ class VeylVpnService : VpnService() {
         const val PREFS = "routing_settings"
         const val EXITS = "exit_countries"
         const val BYPASS = "bypass_apps"
+        const val ROUTING_MODE = "routing_mode"
+        const val TOR_APPS = "tor_apps"
         private const val CHANNEL = "veylroute_vpn_dev"
         private const val NOTIFICATION = 1001
     }
@@ -54,6 +56,7 @@ class VeylVpnService : VpnService() {
     private var bound = false
     private var receiverRegistered = false
     @Volatile private var startupFailure: String? = null
+    @Volatile private var runtimeTorrc: File? = null
     private val torEvents = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             if (intent.action == TorService.ACTION_ERROR && !stopping.get()) {
@@ -107,32 +110,43 @@ class VeylVpnService : VpnService() {
             } else startForeground(NOTIFICATION, n)
             val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
             val countries = RoutingPolicy.countries(prefs.getString(EXITS, "") ?: "")
-            val bypass = RoutingPolicy.validateBypass(prefs.getStringSet(BYPASS, emptySet())?.toSet() ?: emptySet(), packageName)
+            val mode = prefs.getString(ROUTING_MODE, RoutingPolicy.SYSTEM_WIDE) ?: RoutingPolicy.SYSTEM_WIDE
+            val routingKey = if (mode == RoutingPolicy.SELECTED_APPS) TOR_APPS else BYPASS
+            val packages = RoutingPolicy.routedPackages(mode, prefs.getStringSet(routingKey, emptySet())?.toSet() ?: emptySet(), packageName)
             // Establish capture before Tor bootstrap; do not call allowBypass().
             val builder = Builder().setSession("VeylRoute development VPN").setMtu(RoutingPolicy.MTU)
                 .addAddress(RoutingPolicy.TUN_IPV4, 24).addRoute("0.0.0.0", 0)
                 .addAddress(RoutingPolicy.TUN_IPV6, 64).addRoute("::", 0)
                 .addDnsServer(RoutingPolicy.DNS_IPV4)
             // Only the application hosting Tor, and explicit user bypass choices, are excluded.
-            builder.addDisallowedApplication(packageName)
-            bypass.sorted().forEach { builder.addDisallowedApplication(it) }
+            if (mode == RoutingPolicy.SELECTED_APPS) {
+                // Do not mix allowed and disallowed application APIs. An empty or stale list must never become system-wide.
+                packages.sorted().forEach { builder.addAllowedApplication(it) }
+            } else {
+                builder.addDisallowedApplication(packageName)
+                packages.sorted().forEach { builder.addDisallowedApplication(it) }
+            }
             tun = builder.establish() ?: error("VPN permission revoked")
             startedAt = android.os.SystemClock.elapsedRealtime()
             publish(Phase.STARTING, "TUN established. Waiting for Tor; captured traffic is blocked.")
             worker.execute {
-                var stage = "IPv4 country database"
+                var stage = "bridge configuration"
                 try {
-                    // Reference the dependency's actual R namespace; do not rely on dynamic
-                    // app-package resource lookup for country-selection data.
-                    val ip = if (countries.isEmpty()) null else copyGeoip(org.torproject.jni.R.raw.geoip, "geoip")
+                    val bridge = BridgeStore.load(this)
+                    stage = "IPv4 country database"
+                    val ip = if (countries.isEmpty()) null else copyGeoip("geoip")
                     stage = "IPv6 country database"
-                    val ip6 = if (countries.isEmpty()) null else copyGeoip(org.torproject.jni.R.raw.geoip6, "geoip6")
+                    val ip6 = if (countries.isEmpty()) null else copyGeoip("geoip6")
+                    if (stopping.get()) return@execute
+                    stage = "obfs4 transport startup"
+                    val port = if (bridge.mode == BridgePolicy.OBFS4) BridgeTransport.start(this) else null
                     if (stopping.get()) return@execute
                     stage = "Tor configuration file"
                     val torrc = TorService.getTorrc(this)
                     val parent = requireNotNull(torrc.parentFile)
                     check(parent.isDirectory || parent.mkdirs()) { "Tor configuration directory unavailable" }
-                    val config = RoutingPolicy.torConfig(countries, ip, ip6)
+                    val config = RoutingPolicy.torConfig(countries, ip, ip6, bridge.mode, bridge.lines, port)
+                    runtimeTorrc = torrc
                     writeAtomic(torrc) { it.write(config.toByteArray(Charsets.UTF_8)) }
                     check(torrc.readText() == config) { "Tor configuration verification failed" }
                     main.post {
@@ -176,11 +190,12 @@ class VeylVpnService : VpnService() {
         }
     }
 
-    private fun copyGeoip(id: Int, name: String): String {
+    private fun copyGeoip(name: String): String {
         val target = File(filesDir, name)
         writeAtomic(target) { out ->
-            val size = resources.openRawResource(id).use { input -> input.copyTo(out) }
-            check(size > 0) { "Country database is empty" }
+            val size = assets.open("tor-geoip/$name").use { input -> input.copyTo(out) }
+            val expected = if (name == "geoip") 9895356L else 16342488L
+            check(size == expected) { "Country database size mismatch" }
         }
         check(target.isFile && target.length() > 0)
         return target.absolutePath
@@ -272,6 +287,7 @@ class VeylVpnService : VpnService() {
         worker.shutdownNow()
         Thread {
             stopForwarding()
+            runCatching { BridgeTransport.stop() }
             main.post {
                 cleanup()
                 publish(Phase.IDLE, "VPN stopped. Direct connectivity may resume.")
@@ -291,6 +307,8 @@ class VeylVpnService : VpnService() {
             try { unbindService(connection) } catch (_: IllegalArgumentException) {}
             bound = false
         }
+        runtimeTorrc?.let { runCatching { AtomicFile(it).delete() } }
+        runtimeTorrc = null
         try { tun?.close() } catch (_: Exception) {}
         tun = null
     }
@@ -303,6 +321,7 @@ class VeylVpnService : VpnService() {
         stopping.set(true)
         worker.shutdownNow()
         stopForwarding()
+        runCatching { BridgeTransport.stop() }
         cleanup()
         if (SessionState.status.value.phase != Phase.ERROR) {
             SessionState.publish(SessionStatus(Phase.IDLE, "VPN service ended. Protection is not active."))

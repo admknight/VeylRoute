@@ -4,7 +4,14 @@ import hashlib
 import pathlib
 import urllib.request
 
-LIBS = pathlib.Path(__file__).resolve().parents[1] / "app" / "libs"
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+LIBS = ROOT / "app" / "libs"
+GEOIP = ROOT / "app" / "src" / "main" / "assets" / "tor-geoip"
+GEOIP_REV = "2a19e4e8ac21c6f59d6c2efc503b000967932602"
+GEOIP_FILES = (
+    ("geoip", 9895356, "268ae8a544cd6175f2a8aa5501bcbe191ec47562"),
+    ("geoip6", 16342488, "8771aa3058e386d645113da537a394231e5a191b"),
+)
 ARTIFACTS = (
     ("tor-android-0.4.9.17.1.aar",
      "https://raw.githubusercontent.com/guardianproject/gpmaven/master/info/guardianproject/tor-android/0.4.9.17.1/tor-android-0.4.9.17.1.aar",
@@ -17,6 +24,35 @@ ARTIFACTS = (
 def digest(path):
     with path.open("rb") as stream:
         return hashlib.file_digest(stream, "sha256").hexdigest()
+
+def git_blob_digest(data):
+    # Git object identity of the pinned upstream source, not an assertion of a release signature.
+    return hashlib.sha1(f"blob {len(data)}\0".encode("ascii") + data).hexdigest()
+
+def fetch_geoip():
+    GEOIP.mkdir(parents=True, exist_ok=True)
+    for name, size, blob in GEOIP_FILES:
+        target = GEOIP / name
+        if target.exists():
+            data = target.read_bytes()
+            if len(data) == size and git_blob_digest(data) == blob:
+                print(f"Verified GeoIP {name} sha256={hashlib.sha256(data).hexdigest()}")
+                continue
+        url = f"https://raw.githubusercontent.com/guardianproject/tor-android/{GEOIP_REV}/tor-android-binary/src/main/res/raw/{name}"
+        request = urllib.request.Request(url, headers={"User-Agent": "VeylRoute-Android-Development"})
+        with urllib.request.urlopen(request, timeout=90) as response:
+            if not response.geturl().startswith("https://"):
+                raise RuntimeError("Non-HTTPS GeoIP redirect")
+            data = response.read(size + 1)
+        if len(data) != size or git_blob_digest(data) != blob:
+            raise RuntimeError(f"GeoIP source identity mismatch: {name}")
+        tmp = target.with_suffix(".download")
+        try:
+            tmp.write_bytes(data)
+            tmp.replace(target)
+        finally:
+            tmp.unlink(missing_ok=True)
+        print(f"Verified GeoIP {name} sha256={hashlib.sha256(data).hexdigest()}")
 
 def main():
     LIBS.mkdir(parents=True, exist_ok=True)
@@ -44,3 +80,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+    fetch_geoip()

@@ -35,6 +35,14 @@ Uses the established JDK 17, SDK 37.2, Gradle 9.6.1, AGP 9.5.1 and Kotlin/Compos
 
 A physical-device test demonstrated installation and seven-page navigation, but reported a Tor configuration failure at 0% with US exit selection and unreadable dark-theme labels. Build 10001 changes resource lookup to direct Tor library resource IDs, verifies atomic database/config writes, preserves the actual startup failure stage and adds copyable diagnostics. Root cause of the device exception is not yet proven; no connected state or leak qualification is claimed. Dark surface content color, system-bar insets, searchable country multi-selection and app filtering address the observed interface deficiencies. Captured traffic remains blocked after a fatal startup error until the user explicitly stops the VPN.
 
+## Build 10002: restore original product functions
+
+The 10001 CI failure was an unresolved R.raw reference because the AAR does not expose the expected GeoIP resource symbols. The replacement downloads the upstream country databases at Guardian Project tor-android revision 2a19e4e8ac21c6f59d6c2efc503b000967932602, checks exact size and Git blob identity, records SHA-256 in CI, packages as app assets, and verifies the APK bytes. This is candidate provenance; independently pinned SHA-256 and full GeoIP notices remain release gates.
+
+The new branch implements explicit system-wide bypass and selected-app-only capture, with separate saved lists and no empty allow-list fallback. Private obfs4 mode includes a multiline editor, strict format validation, official retrieval links, Keystore-encrypted saved lines, and candidate IPtProxy 5.9.0 integration (MIT; upstream tag b7f48914e10de6a198510e843e1a7d8f56f658e5). Source and Maven Central coordinate reviewed; independent digest and transitive/native notice verification outstanding. No bridge details are emitted by app diagnostic messages; Tor still needs an app-private plaintext runtime torrc, removed on normal cleanup; crash cleanup and upstream log redaction require runtime qualification. No silent direct fallback is allowed when bridge startup fails. All changes are development-only, not a proven connection or safe leak protection.
+
+See [Android v1.0 feature baseline](V1-FEATURE-BASELINE.md) for the parity and acceptance contract.
+
 ## Remaining v1.0.0 gates
 
 1. Compile and test the development integration; verify device installation, foreground service consent and native startup, cancellation, repeated connect/disconnect, and Tor control. Unit tests do not verify traffic.
