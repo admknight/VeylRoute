@@ -15,7 +15,7 @@ The UI uses Android Kotlin and Compose/Material 3, informed by the maintained `a
 
 ## Build
 
-Uses Android Gradle Plugin 9.5.1, Kotlin/Compose 2.4.21 and Gradle 9.6.1, matching the verified ScopeGrid build versions from November 2026. Use JDK 17 and Android SDK 36.
+Uses Android Gradle Plugin 9.5.1, Kotlin/Compose 2.4.21 and Gradle 9.6.1, matching the verified ScopeGrid build versions from November 2026. Use JDK 17 and Android SDK 37.
 
 ```sh
 cd platforms/android
