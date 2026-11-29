@@ -20,6 +20,8 @@ cd platforms/android
 gradle :app:testGithubDebugUnitTest :app:testPlayDebugUnitTest :app:assembleGithubDebug :app:assemblePlayDebug
 ```
 
+Minimum supported device OS for this candidate is Android 10 (API 29), as required by the pinned HevSocks5Tunnel 2.19.3 AAR. Android 8 and 9 are not supported by this integration; no manifest override is used.
+
 Uses the established JDK 17, SDK 37.2, Gradle 9.6.1, AGP 9.5.1 and Kotlin/Compose configuration. GitHub Actions builds debug artifacts, checks native libraries for three ABIs, and generates SHA-256 sums. Release build variants are intentionally disabled. Do not distribute development APKs as v1.0.0.
 
 ## Dependency evidence
