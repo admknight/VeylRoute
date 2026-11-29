@@ -20,6 +20,10 @@ object SessionState {
         exitIp.value = "Not checked"; beforeCircuit.value = "Not checked"; probe.value = "Not checked"
         sessionExits.value = countries.sorted().joinToString(", ").ifBlank { "Automatic" }
     } }
+    fun invalidateExit() { handler.post {
+        exitIp.value = "Not checked"; beforeCircuit.value = "Not checked"
+        probe.value = "Routing interrupted; exit must be checked again."
+    } }
     fun markCircuit() { handler.post { beforeCircuit.value = exitIp.value } }
     fun probeMessage(message: String) { handler.post { probe.value = message } }
     fun probeResult(result: ExitResult, afterCircuit: Boolean) { handler.post {
@@ -32,7 +36,8 @@ object SessionState {
         handler.post {
             if (status.value != next) {
                 status.value = next
-                events.value = (listOf(next.detail) + events.value).take(40)
+                // Progress still updates, but consecutive identical activity entries add no information.
+                if (events.value.firstOrNull() != next.detail) events.value = (listOf(next.detail) + events.value).take(40)
             }
         }
     }

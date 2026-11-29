@@ -55,6 +55,8 @@ class VeylVpnService : VpnService() {
     private val probeBusy = AtomicBoolean(false)
     @Volatile private var lastPort: Int? = null
     @Volatile private var everForwarded = false
+    @Volatile private var forwardingGeneration = 0L
+    private var autoProbePending = false
     private val started = AtomicBoolean(false)
     private val stopping = AtomicBoolean(false)
     private val nativeLock = Any()
@@ -276,6 +278,7 @@ class VeylVpnService : VpnService() {
                     val fd = tun?.fd ?: run { proxy?.close(); policyProxy = null; return }
                     forwarding = TProxyService.TProxyStartService(cfg.absolutePath, fd)
                     lastPort = port
+                    if (forwarding) autoProbePending = true
                     if (!forwarding) { policyProxy?.close(); policyProxy = null }
                 }
                 if (!forwarding || !TProxyService.TProxyIsRunning()) {
@@ -285,6 +288,10 @@ class VeylVpnService : VpnService() {
             }
             everForwarded = true
             publish(Phase.TEST_ROUTING, "Tor circuit and tunnel worker reported ready. Traffic and leak tests are unverified.", 100)
+            if (autoProbePending && !probeBusy.get()) {
+                autoProbePending = false
+                probeExit(false)
+            }
         } catch (_: Exception) {
             stopForwarding()
             publish(Phase.BLOCKED, "Engine check failed; captured traffic blocked.")
@@ -313,22 +320,28 @@ class VeylVpnService : VpnService() {
     private fun probeExit(afterCircuit: Boolean) {
         val port = lastPort ?: return
         if (!forwarding || stopping.get() || startupFailure != null || !probeBusy.compareAndSet(false, true)) return
+        val generation = forwardingGeneration
         SessionState.probeMessage("Checking Tor exit through local SOCKS only…")
         try {
             probes.execute {
                 try {
                     val result = TorProbe.check(port)
-                    if (!stopping.get() && forwarding && lastPort == port && startupFailure == null) {
+                    if (!stopping.get() && forwarding && lastPort == port && forwardingGeneration == generation && startupFailure == null) {
                         SessionState.probeResult(result, afterCircuit)
                     }
                 } catch (_: Exception) {
-                    if (!stopping.get()) SessionState.probeMessage("Tor exit check failed. No direct fallback was attempted.")
+                    if (!stopping.get() && forwarding && forwardingGeneration == generation) SessionState.probeMessage("Tor exit check failed. No direct fallback was attempted.")
                 } finally { probeBusy.set(false) }
             }
         } catch (_: java.util.concurrent.RejectedExecutionException) { probeBusy.set(false) }
     }
 
     private fun stopForwarding() = synchronized(nativeLock) {
+        if (forwarding) {
+            forwardingGeneration++
+            SessionState.invalidateExit()
+        }
+        autoProbePending = false
         policyProxy?.close()
         policyProxy = null
         if (forwarding) {
