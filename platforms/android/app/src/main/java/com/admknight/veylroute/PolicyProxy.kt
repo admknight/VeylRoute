@@ -37,16 +37,24 @@ class PolicyProxy(private val torPort: Int, private val policy: NetworkPolicy) :
     private val sockets = Collections.synchronizedSet(mutableSetOf<Closeable>())
     private val slots = Semaphore(32)
     private val pool = Executors.newCachedThreadPool()
+    private fun track(socket: Closeable) {
+        synchronized(sockets) {
+            if (closing.get()) { socket.close(); error("Proxy closing") }
+            sockets.add(socket)
+        }
+    }
     init {
         pool.execute {
             while (!closing.get()) {
                 try {
                     val client = listener.accept()
                     if (!slots.tryAcquire()) { client.close(); continue }
-                    sockets.add(client)
-                    pool.execute {
+                    try { track(client) } catch (_: Exception) { slots.release(); continue }
+                    try { pool.execute {
                         try { handle(client) } catch (_: Exception) {}
                         finally { sockets.remove(client); runCatching { client.close() }; slots.release() }
+                    } } catch (_: java.util.concurrent.RejectedExecutionException) {
+                        sockets.remove(client); client.close(); slots.release()
                     }
                 } catch (_: Exception) { if (closing.get()) break }
             }
@@ -102,7 +110,7 @@ class PolicyProxy(private val torPort: Int, private val policy: NetworkPolicy) :
     }
     private fun torSocket(dest: Address): Socket {
         val s = Socket()
-        sockets.add(s)
+        track(s)
         try {
             s.connect(InetSocketAddress(loop,torPort), 5000)
             s.soTimeout = 15000
@@ -117,22 +125,31 @@ class PolicyProxy(private val torPort: Int, private val policy: NetworkPolicy) :
         } catch (e: Exception) { sockets.remove(s); runCatching { s.close() }; throw e }
     }
     private fun tcp(client: Socket, dest: Address) {
+        val explicit = policy.direct(dest.name,dest.port)
+        val hello = if (explicit) {
+            // A SOCKS client sends its TLS handshake after CONNECT succeeds.
+            respond(client,0)
+            try { TlsHostPolicy.readApprovedHello(DataInputStream(client.getInputStream()), requireNotNull(dest.name)) }
+            catch (_: Exception) { return }
+        } else null
         val remote = try {
-            if (policy.direct(dest.name,dest.port)) {
+            if (explicit) {
                 // Explicit user exception. Resolve ONLY this approved name; no address fallback.
                 val name = NetworkPolicy.host(requireNotNull(dest.name))
+                check(!closing.get())
                 val ip = InetAddress.getAllByName(name).firstOrNull { NetworkPolicy.publicV4(it.address) }
                     ?: error("No public IPv4 address")
                 Socket().also { s ->
-                    sockets.add(s)
+                    track(s)
                     try { s.connect(InetSocketAddress(ip,443),10000) }
                     catch(e:Exception) { sockets.remove(s); s.close(); throw e }
                 }
             } else torSocket(dest)
-        } catch (_:Exception) { respond(client,5); return }
+        } catch (_:Exception) { if (!explicit) respond(client,5); return }
         remote.use { upstream ->
             try {
-                respond(client,0)
+                if (!explicit) respond(client,0)
+                if (hello != null) { upstream.getOutputStream().write(hello); upstream.getOutputStream().flush() }
                 client.soTimeout = 0; upstream.soTimeout = 0
                 val reverse = pool.submit {
                     try { upstream.getInputStream().copyTo(client.getOutputStream()); client.shutdownOutput() }
@@ -156,7 +173,7 @@ class PolicyProxy(private val torPort: Int, private val policy: NetworkPolicy) :
     }
     private fun dnsUdp(client: Socket, input: DataInputStream) {
         DatagramSocket(0,loop).use { udp ->
-            sockets.add(udp)
+            track(udp)
             try {
                 udp.soTimeout = 700; client.soTimeout = 20
                 respond(client,0,Address(1,loop.address,udp.localPort))
