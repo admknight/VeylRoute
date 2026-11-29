@@ -31,6 +31,10 @@ Uses the established JDK 17, SDK 37.2, Gradle 9.6.1, AGP 9.5.1 and Kotlin/Compos
 - HevSocks5Tunnel: https://github.com/heiher/hev-socks5-tunnel/releases/tag/2.19.3 ; MIT, bundled-library notices apply.
 - Before release: verify complete transitive/native license notices, source provenance and security updates; verify device ABI compatibility and native integrity. The pinned digests protect against changes to the downloaded files, not against an untrusted publisher.
 
+## Device feedback: development build 10000
+
+A physical-device test demonstrated installation and seven-page navigation, but reported a Tor configuration failure at 0% with US exit selection and unreadable dark-theme labels. Build 10001 changes resource lookup to direct Tor library resource IDs, verifies atomic database/config writes, preserves the actual startup failure stage and adds copyable diagnostics. Root cause of the device exception is not yet proven; no connected state or leak qualification is claimed. Dark surface content color, system-bar insets, searchable country multi-selection and app filtering address the observed interface deficiencies. Captured traffic remains blocked after a fatal startup error until the user explicitly stops the VPN.
+
 ## Remaining v1.0.0 gates
 
 1. Compile and test the development integration; verify device installation, foreground service consent and native startup, cancellation, repeated connect/disconnect, and Tor control. Unit tests do not verify traffic.

@@ -54,6 +54,11 @@ jobs:
               unzip -Z1 "$apk" | grep -Fx "lib/$abi/libtor.so"
               unzip -Z1 "$apk" | grep -Fx "lib/$abi/libhev-socks5-tunnel.so"
             done
+            aapt2="$(find "$ANDROID_HOME/build-tools" -name aapt2 -type f | sort -V | tail -1)"
+            test -x "$aapt2"
+            "$aapt2" dump resources "$apk" > "resources-$flavor.txt"
+            grep -E 'raw/geoip([[:space:]]|$)' "resources-$flavor.txt"
+            grep -E 'raw/geoip6([[:space:]]|$)' "resources-$flavor.txt"
             cp "$apk" "VeylRoute-Android-1.0.0-dev-$flavor-debug.apk"
           done
           grep -F 'variant.enable = false' platforms/android/app/build.gradle

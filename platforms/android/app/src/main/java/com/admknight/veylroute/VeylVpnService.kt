@@ -4,7 +4,10 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.ComponentName
+import android.content.Context
+import android.content.IntentFilter
 import android.content.Intent
 import android.content.ServiceConnection
 import android.content.pm.ServiceInfo
@@ -14,6 +17,9 @@ import android.os.IBinder
 import android.os.ParcelFileDescriptor
 import android.os.Handler
 import android.os.Looper
+import android.util.AtomicFile
+import android.util.Log
+import androidx.localbroadcastmanager.content.LocalBroadcastManager
 import hev.htproxy.TProxyService
 import org.torproject.jni.TorService
 import java.io.File
@@ -46,6 +52,15 @@ class VeylVpnService : VpnService() {
     @Volatile private var tor: TorService? = null
     @Volatile private var forwarding = false
     private var bound = false
+    private var receiverRegistered = false
+    @Volatile private var startupFailure: String? = null
+    private val torEvents = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action == TorService.ACTION_ERROR && !stopping.get()) {
+                failStartup("Tor runtime", "upstream engine error")
+            }
+        }
+    }
     private var startedAt = 0L
     private var lastPort: Int? = null
     private var lastCircuit = 0L
@@ -59,11 +74,11 @@ class VeylVpnService : VpnService() {
         }
         override fun onBindingDied(name: ComponentName?) {
             tor = null
-            publish(Phase.BLOCKED, "Tor service lost. Captured traffic remains blocked.")
+            failStartup("Tor service binding", "binding died")
         }
         override fun onNullBinding(name: ComponentName?) {
             tor = null
-            publish(Phase.BLOCKED, "Tor did not return a service. Captured traffic remains blocked.")
+            failStartup("Tor service binding", "null binding")
         }
     }
 
@@ -105,25 +120,39 @@ class VeylVpnService : VpnService() {
             startedAt = android.os.SystemClock.elapsedRealtime()
             publish(Phase.STARTING, "TUN established. Waiting for Tor; captured traffic is blocked.")
             worker.execute {
+                var stage = "IPv4 country database"
                 try {
-                    val ip = if (countries.isEmpty()) null else copyGeoip("geoip")
-                    val ip6 = if (countries.isEmpty()) null else copyGeoip("geoip6")
+                    // Reference the dependency's actual R namespace; do not rely on dynamic
+                    // app-package resource lookup for country-selection data.
+                    val ip = if (countries.isEmpty()) null else copyGeoip(org.torproject.jni.R.raw.geoip, "geoip")
+                    stage = "IPv6 country database"
+                    val ip6 = if (countries.isEmpty()) null else copyGeoip(org.torproject.jni.R.raw.geoip6, "geoip6")
                     if (stopping.get()) return@execute
-                    TorService.getTorrc(this).writeText(RoutingPolicy.torConfig(countries, ip, ip6))
+                    stage = "Tor configuration file"
+                    val torrc = TorService.getTorrc(this)
+                    val parent = requireNotNull(torrc.parentFile)
+                    check(parent.isDirectory || parent.mkdirs()) { "Tor configuration directory unavailable" }
+                    val config = RoutingPolicy.torConfig(countries, ip, ip6)
+                    writeAtomic(torrc) { it.write(config.toByteArray(Charsets.UTF_8)) }
+                    check(torrc.readText() == config) { "Tor configuration verification failed" }
                     main.post {
-                        if (!stopping.get()) {
+                        if (!stopping.get() && startupFailure == null) {
                             try {
+                                LocalBroadcastManager.getInstance(this).registerReceiver(torEvents, IntentFilter(TorService.ACTION_ERROR))
+                                receiverRegistered = true
                                 bound = bindService(Intent(this, TorService::class.java), connection, BIND_AUTO_CREATE)
-                                if (!bound) publish(Phase.BLOCKED, "Tor service unavailable. Captured traffic remains blocked.")
-                            } catch (_: Exception) {
-                                publish(Phase.BLOCKED, "Tor service could not start. Captured traffic remains blocked.")
+                                if (!bound) failStartup("Tor service binding", "bind returned false")
+                            } catch (e: Exception) {
+                                failStartup("Tor service binding", e.javaClass.simpleName)
+                            } catch (e: LinkageError) {
+                                failStartup("Tor native library", e.javaClass.simpleName)
                             }
                         }
                     }
-                } catch (_: Exception) {
-                    publish(Phase.BLOCKED, "Tor configuration failed. Captured traffic remains blocked.")
-                } catch (_: LinkageError) {
-                    publish(Phase.BLOCKED, "Tor native library unavailable. Captured traffic remains blocked.")
+                } catch (e: Exception) {
+                    failStartup(stage, e.javaClass.simpleName)
+                } catch (e: LinkageError) {
+                    failStartup(stage, e.javaClass.simpleName)
                 }
             }
             worker.scheduleWithFixedDelay({ checkEngine() }, 1, 2, TimeUnit.SECONDS)
@@ -135,16 +164,46 @@ class VeylVpnService : VpnService() {
         }
     }
 
-    private fun copyGeoip(name: String): String {
-        val id = resources.getIdentifier(name, "raw", packageName)
-        require(id != 0) { "GeoIP resource unavailable" }
+    private fun writeAtomic(target: File, write: (java.io.FileOutputStream) -> Unit) {
+        val atomic = AtomicFile(target)
+        val stream = atomic.startWrite()
+        try {
+            write(stream)
+            atomic.finishWrite(stream)
+        } catch (e: Throwable) {
+            atomic.failWrite(stream)
+            throw e
+        }
+    }
+
+    private fun copyGeoip(id: Int, name: String): String {
         val target = File(filesDir, name)
-        resources.openRawResource(id).use { input -> target.outputStream().use { input.copyTo(it) } }
+        writeAtomic(target) { out ->
+            val size = resources.openRawResource(id).use { input -> input.copyTo(out) }
+            check(size > 0) { "Country database is empty" }
+        }
+        check(target.isFile && target.length() > 0)
         return target.absolutePath
+    }
+
+    private fun failStartup(stage: String, reason: String) {
+        if (stopping.get()) return
+        val detail = RoutingPolicy.startupFailureLabel(stage, reason)
+        // Preserve the first actual failure rather than replacing it with generic 0% polling.
+        synchronized(this) {
+            if (startupFailure != null) return
+            startupFailure = detail
+        }
+        Log.e("VeylRoute", detail)
+        publish(Phase.BLOCKED, detail)
     }
 
     private fun checkEngine() {
         if (stopping.get() || tun == null) return
+        if (startupFailure != null) {
+            stopForwarding()
+            return
+        }
         try {
             val service = tor
             val control = service?.torControlConnection
@@ -152,6 +211,7 @@ class VeylVpnService : VpnService() {
             val circuit = if (control != null) control.getInfo("status/circuit-established") else null
             val port = if (control != null) RoutingPolicy.loopbackPort(control.getInfo("net/listeners/socks")) else null
             val progress = Regex("PROGRESS=([0-9]{1,3})").find(bootstrap ?: "")?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(0, 100) ?: 0
+            if (startupFailure != null) { stopForwarding(); return }
             if (!RoutingPolicy.torReady(bootstrap, circuit, port)) {
                 stopForwarding()
                 val timedOut = android.os.SystemClock.elapsedRealtime() - startedAt > 120_000
@@ -159,7 +219,7 @@ class VeylVpnService : VpnService() {
                 return
             }
             synchronized(nativeLock) {
-                if (stopping.get()) return
+                if (stopping.get() || startupFailure != null) return
                 if (forwarding && (lastPort != port || !TProxyService.TProxyIsRunning())) stopForwarding()
                 if (!forwarding) {
                     val cfg = File(filesDir, "tunnel-dev.yml")
@@ -184,7 +244,7 @@ class VeylVpnService : VpnService() {
     }
 
     private fun requestCircuit() {
-        if (!forwarding || stopping.get()) return
+        if (!forwarding || stopping.get() || startupFailure != null) return
         val now = android.os.SystemClock.elapsedRealtime()
         if (now - lastCircuit < 10_000) return
         try {
@@ -223,6 +283,10 @@ class VeylVpnService : VpnService() {
 
     private fun cleanup() {
         tor = null
+        if (receiverRegistered) {
+            LocalBroadcastManager.getInstance(this).unregisterReceiver(torEvents)
+            receiverRegistered = false
+        }
         if (bound) {
             try { unbindService(connection) } catch (_: IllegalArgumentException) {}
             bound = false
@@ -248,6 +312,10 @@ class VeylVpnService : VpnService() {
 
     private fun publish(phase: Phase, detail: String, progress: Int = 0) {
         if (stopping.get() && phase !in setOf(Phase.STOPPING, Phase.IDLE)) return
+        val failure = startupFailure
+        if (failure != null && phase !in setOf(Phase.STOPPING, Phase.IDLE)) {
+            if (phase != Phase.BLOCKED || detail != failure) return
+        }
         SessionState.publish(SessionStatus(phase, detail, progress))
         main.post {
             if (started.get() && !stopping.get()) {

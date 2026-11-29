@@ -22,6 +22,9 @@ object RoutingPolicy {
     fun validateBypass(packages: Set<String>, ownPackage: String): Set<String> =
         packages.toSet().also { require(it.all { name -> name != ownPackage && packagePattern.matches(name) }) }
 
+    fun startupFailureLabel(stage: String, reason: String): String =
+        "Startup failed at $stage ($reason). Captured traffic remains blocked. Stop VPN before retrying."
+
     fun torReady(bootstrap: String?, circuit: String?, socksPort: Int?): Boolean =
         bootstrap != null && Regex("(?:^|\\s)PROGRESS=100(?:\\s|$)").containsMatchIn(bootstrap) &&
             circuit == "1" && socksPort != null && socksPort in 1024..65535

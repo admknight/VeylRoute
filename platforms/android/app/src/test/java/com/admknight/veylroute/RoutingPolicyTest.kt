@@ -4,6 +4,13 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class RoutingPolicyTest {
+    @Test fun startupFailureReportsStageAndRequiresExplicitStop() {
+        val message = RoutingPolicy.startupFailureLabel("IPv4 country database", "NotFoundException")
+        assertTrue(message.contains("IPv4 country database"))
+        assertTrue(message.contains("NotFoundException"))
+        assertTrue(message.contains("Captured traffic remains blocked"))
+        assertTrue(message.contains("Stop VPN before retrying"))
+    }
     @Test fun neverTreatDevelopmentAsQualified() {
         assertFalse(RoutingPolicy.VPN_QUALIFIED)
         assertFalse(RoutingPolicy.UPDATES_ENABLED)
