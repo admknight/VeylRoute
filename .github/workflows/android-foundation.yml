@@ -27,6 +27,14 @@ jobs:
         run: |
           test -d "${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
           echo "ANDROID_HOME=${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}" >> "$GITHUB_ENV"
+      - name: Ensure Android API 37.2 platform
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ ! -f "$ANDROID_HOME/platforms/android-37.2/android.jar" ]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" 'platforms;android-37.2'
+          fi
+          test -s "$ANDROID_HOME/platforms/android-37.2/android.jar"
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.6.1'

@@ -5,7 +5,11 @@ plugins {
 
 android {
     namespace 'com.admknight.veylroute'
-    compileSdk 37
+    compileSdk {
+        version = release(37) {
+            it.minorApiLevel = 2
+        }
+    }
     defaultConfig {
         applicationId 'com.admknight.veylroute'
         minSdk 26
