@@ -1,36 +1,40 @@
-# VeylRoute Android 0.1.0-dev (foundation)
+# VeylRoute Android — direct v1.0.0 development target
 
-**Status: Android GUI developer foundation only. NOT a VPN, Tor client, or privacy-protection application.**
+**Development integration only; not released or qualified for privacy use.** The existing Android 0.1 foundation is the baseline. No intermediate public version is planned. Windows and Linux remain locked.
 
-The UI uses Android Kotlin and Compose/Material 3, informed by the maintained `admknight/scopegrid` Android application: native Android app structure, isolated GitHub and Play distribution flavors, Android CI and explicit security-gated release phases. No inverter application logic, credentials or signing keys were copied.
+The native Kotlin/Compose architecture and GitHub/Play distribution split are informed by ScopeGrid. Original VeylRoute logo and public Adam Knight identity are retained.
 
-## Source and scope
+## Candidate implementation
 
-- App ID: `com.admknight.veylroute` (public project identity)
-- Original VeylRoute logo, extracted byte-for-byte from the published Linux v0.2.0 portable package; no logo redesign
-- Pages: Home, Exits, Apps, Bridges, Settings, Updates, About
-- `RoutingPolicy` returns **false for every connection attempt**, including when caller supplies `true` booleans: network/VPN capability has not been qualified
-- No VPN service or Android VPN permission, no INTERNET permission, no Tor/obfs4/tun2socks binary, no installers or secret storage
-- Separate `github` and `play` flavors; APKs are **developer builds**, not signed with a production release key
+- Pinned upstream Tor Android 0.4.9.17.1 and HevSocks5Tunnel 2.19.3 AARs. Download script checks SHA-256 values published by upstream. No third-party source code or signing credentials are copied into the app.
+- Android VPN consent, foreground service, dual-stack default routes, mapped DNS, private Tor configuration and native TUN-to-SOCKS forwarding, with a test-only status. The engine app UID is excluded to let Tor establish its own connections; explicitly chosen bypass apps also use direct networking.
+- Tor circuit/bootstrap/loopback checks and authenticated private-socket NEWNYM through the upstream controller. Selected country codes validated; country database must exist.
+- Captured traffic is intended to remain blocked while the TUN exists and Tor/native forwarding is unavailable. This is not proven on devices and does not cover Android process death, user revocation, excluded apps, or OS behavior. Arbitrary UDP is unsupported by Tor. IPv6, DNS mapping, private DNS, and all failure paths require runtime tests.
+- Explicit test-use warning, disconnect warning, persisted exit choices and launcher-visible app bypass selections. No protection claims based on native worker status.
 
 ## Build
 
-Uses Android Gradle Plugin 9.5.1, Kotlin/Compose 2.4.21 and Gradle 9.6.1, matching the verified ScopeGrid build versions from November 2026. Use JDK 17 and Android SDK 37.
-
 ```sh
+python3 platforms/android/tools/fetch_engines.py
 cd platforms/android
-gradle :app:testGithubDebugUnitTest :app:assembleGithubDebug
+gradle :app:testGithubDebugUnitTest :app:testPlayDebugUnitTest :app:assembleGithubDebug :app:assemblePlayDebug
 ```
 
-GitHub Actions performs the same tests and packages a **debug-signed developer APK**. Do not publish that APK as a stable release. A developer APK cannot provide Tor routing or real privacy protection.
+Uses the established JDK 17, SDK 37, Gradle 9.6.1, AGP 9.5.1 and Kotlin/Compose configuration. GitHub Actions builds debug artifacts, checks native libraries for three ABIs, and generates SHA-256 sums. Release build variants are intentionally disabled. Do not distribute development APKs as v1.0.0.
 
-## Remaining implementation/release gates
+## Dependency evidence
 
-1. Source-vetted Android-compatible Tor + pluggable transport and TUN-to-SOCKS process with independent licenses and ABI checks.
-2. Android `VpnService` permission and foreground-service lifecycle with user consent, cancellation, revocation, Always-on handling and per-app routes; no unsafe 'connected' indicator.
-3. IPv4/IPv6 DNS containment and fail-closed behavior verified on real devices, including crashes, screen-off/background restrictions and network switching.
-4. Secure bridge storage, selected-country behavior, New Circuit via authenticated Tor control, activity logs and status.
-5. GitHub-vs-Play user-approved update channel, SHA-256 and signing-key continuity, self-update rejection while active, and rollback/upgrade evidence.
-6. Android device/emulator tests and observed app-routing/privacy results before shipping a functioning edition.
+- Tor Android: https://github.com/guardianproject/tor-android ; BSD-3-Clause, additional bundled-library notices apply.
+- Published Tor AAR metadata: https://github.com/guardianproject/gpmaven/tree/master/info/guardianproject/tor-android/0.4.9.17.1
+- HevSocks5Tunnel: https://github.com/heiher/hev-socks5-tunnel/releases/tag/2.19.3 ; MIT, bundled-library notices apply.
+- Before release: verify complete transitive/native license notices, source provenance and security updates; verify device ABI compatibility and native integrity. The pinned digests protect against changes to the downloaded files, not against an untrusted publisher.
 
-Windows v3.0.1 stable and Linux v0.2.0 experimental are locked and not affected by this foundation.
+## Remaining v1.0.0 gates
+
+1. Compile and test the development integration; verify device installation, foreground service consent and native startup, cancellation, repeated connect/disconnect, and Tor control. Unit tests do not verify traffic.
+2. Complete obfs4 transport and encrypted bridge storage, proper exit-country enforcement and bridge validation.
+3. Qualify real traffic and DNS/IPv6 leak prevention; packet capture across startup, failure, network switches, background restrictions, revocation, process death, and recovery. Verify OS Always-on/lockdown and bypass semantics before advertising kill-switch guarantees. Verify that no traffic is routed directly except explicit bypass and necessary Tor transport. Test Tor UDP limitations and DNS mapping behavior.
+4. Complete authenticated GitHub/Play update channels, signature continuity, hash checks, active-VPN update blocking and rollback/upgrade evidence.
+5. Complete device/emulator and security qualification, signing configuration, upstream/license notices and release review. Only then enable and publish a signed 1.0.0. No intermediate public releases.
+
+No public release or stable protection claim is authorized by development CI alone.

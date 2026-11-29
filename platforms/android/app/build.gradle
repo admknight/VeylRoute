@@ -10,27 +10,29 @@ android {
         applicationId 'com.admknight.veylroute'
         minSdk 26
         targetSdk 36
-        versionCode 1
-        versionName '0.1.0-dev'
+        versionCode 10000
+        versionName '1.0.0-dev'
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
+        ndk { abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64' }
     }
     flavorDimensions 'distribution'
     productFlavors {
         github { dimension 'distribution' }
         play { dimension 'distribution' }
     }
-    buildTypes {
-        release {
-            minifyEnabled false
-            // Developer builds are unsigned unless signing is configured explicitly.
-        }
-    }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
-    buildFeatures { compose true }
+    buildFeatures { compose true; buildConfig true }
     lint { abortOnError true }
+}
+
+// Release variants remain unavailable until the full v1.0 qualification gate passes.
+androidComponents {
+    beforeVariants(selector().withBuildType("release")) { variant ->
+        variant.enable = false
+    }
 }
 
 dependencies {
@@ -39,5 +41,7 @@ dependencies {
     implementation 'androidx.compose.ui:ui'
     implementation 'androidx.compose.foundation:foundation'
     implementation 'androidx.activity:activity-compose:1.13.0'
+    implementation 'androidx.localbroadcastmanager:localbroadcastmanager:1.1.0'
+    implementation files('libs/tor-android-0.4.9.17.1.aar', 'libs/hev-socks5-tunnel-2.19.3.aar')
     testImplementation 'junit:junit:4.13.2'
 }

@@ -1,16 +1,79 @@
 package com.admknight.veylroute
 
-/** Never infer a live or protected VPN session from UI state or stored preferences. */
+import java.util.Locale
+
+/** Candidate-only policy. Runtime readiness is distinct from release qualification. */
 object RoutingPolicy {
-    const val ENGINE_AVAILABLE = false
     const val VPN_QUALIFIED = false
     const val UPDATES_ENABLED = false
+    const val TUN_IPV4 = "198.18.0.1"
+    const val TUN_IPV6 = "fd42:7665:796c::1"
+    const val DNS_IPV4 = "198.18.0.2"
+    const val MTU = 1500
+    private val isoCountries = Locale.getISOCountries().toSet()
+    private val packagePattern = Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+")
 
-    fun canConnect(engineAvailable: Boolean, consentGranted: Boolean, tunnelReady: Boolean): Boolean =
-        engineAvailable && consentGranted && tunnelReady && VPN_QUALIFIED
+    fun countries(input: String): Set<String> =
+        input.split(Regex("[,\\s]+")).filter { it.isNotEmpty() }
+            .map { it.uppercase(Locale.ROOT) }.toSet().also {
+                require(it.all(isoCountries::contains)) { "Enter valid ISO two-letter country codes." }
+            }
 
-    fun stateLabel(engineAvailable: Boolean): String = if (engineAvailable && VPN_QUALIFIED)
-        "Disconnected" else "Routing unavailable — engine not qualified"
+    fun validateBypass(packages: Set<String>, ownPackage: String): Set<String> =
+        packages.toSet().also { require(it.all { name -> name != ownPackage && packagePattern.matches(name) }) }
 
-    fun appSelectionAvailable(): Boolean = false
+    fun torReady(bootstrap: String?, circuit: String?, socksPort: Int?): Boolean =
+        bootstrap != null && Regex("(?:^|\\s)PROGRESS=100(?:\\s|$)").containsMatchIn(bootstrap) &&
+            circuit == "1" && socksPort != null && socksPort in 1024..65535
+
+    fun loopbackPort(listener: String?): Int? =
+        listener?.trim()?.removeSurrounding("\"")?.let { text ->
+            Regex("127\\.0\\.0\\.1:([0-9]{1,5})").matchEntire(text)?.groupValues?.get(1)?.toIntOrNull()
+        }?.takeIf { it in 1024..65535 }
+
+    fun torConfig(countries: Set<String>, geoip: String?, geoip6: String?): String {
+        require(countries.all(isoCountries::contains))
+        fun quote(path: String): String {
+            require(path.none { it == '\n' || it == '\r' || it == '"' || it == '\\' })
+            return "\"$path\""
+        }
+        return buildString {
+            appendLine("SocksPort auto")
+            appendLine("HTTPTunnelPort 0")
+            appendLine("ClientOnly 1")
+            appendLine("SafeLogging 1")
+            appendLine("Log notice stdout")
+            if (countries.isNotEmpty()) {
+                require(!geoip.isNullOrBlank() && !geoip6.isNullOrBlank())
+                appendLine("GeoIPFile " + quote(geoip))
+                appendLine("GeoIPv6File " + quote(geoip6))
+                appendLine("ExitNodes " + countries.sorted().joinToString(",") { "{$it}".lowercase(Locale.ROOT) })
+            }
+        }
+    }
+
+    fun tunnelConfig(port: Int): String {
+        require(port in 1024..65535)
+        return """
+tunnel:
+  name: tun0
+  mtu: $MTU
+  ipv4: $TUN_IPV4
+  ipv6: '$TUN_IPV6'
+  icmp: 'off'
+socks5:
+  address: 127.0.0.1
+  port: $port
+  udp: 'udp'
+mapdns:
+  address: $DNS_IPV4
+  port: 53
+  network: 100.64.0.0
+  netmask: 255.192.0.0
+  cache-size: 10000
+misc:
+  log-file: null
+  log-level: error
+""".trimIndent()
+    }
 }
