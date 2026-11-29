@@ -108,7 +108,7 @@ class MainActivity : ComponentActivity() {
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text("VeylRoute", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
-                        Text("1.0.0-dev · build ${BuildConfig.VERSION_CODE}", color = mutedColor, style = MaterialTheme.typography.labelMedium)
+                        Text("${BuildConfig.VERSION_NAME} · build ${BuildConfig.VERSION_CODE}", color = mutedColor, style = MaterialTheme.typography.labelMedium)
                     }
                     Box {
                         TextButton(onClick = { menu = true }) { Text("More") }
@@ -141,7 +141,7 @@ class MainActivity : ComponentActivity() {
                             InfoCard("Connection setup", (if (routingMode == RoutingPolicy.SELECTED_APPS) "Selected apps only" else "System-wide") + " · " + BridgePolicy.label(bridgeMode))
                             if (bridgeDirty) Text("Save bridge changes before connecting.", color = accentColor)
                             if (networkDirty) Text("Save network policy before connecting.", color = accentColor)
-                            Button(onClick = { consentNotice = true }, enabled = !status.active && BuildConfig.DEBUG && !bridgeDirty && !networkDirty && !checking && (routingMode != RoutingPolicy.SELECTED_APPS || torApps.isNotEmpty()), modifier = Modifier.fillMaxWidth()) { Text("Connect (development)") }
+                            Button(onClick = { consentNotice = true }, enabled = !status.active && (BuildConfig.DEBUG || BuildConfig.QUALIFIED_RELEASE) && !bridgeDirty && !networkDirty && !checking && (routingMode != RoutingPolicy.SELECTED_APPS || torApps.isNotEmpty()), modifier = Modifier.fillMaxWidth()) { Text(if (BuildConfig.DEBUG) "Connect (development)" else "Connect") }
                             if (routingMode == RoutingPolicy.SELECTED_APPS && torApps.isEmpty()) Text("Choose apps on the Apps page first.", color = accentColor)
                             OutlinedButton(onClick = { stopNotice = true }, enabled = status.active && status.phase != Phase.STOPPING, modifier = Modifier.fillMaxWidth()) { Text(if (status.phase == Phase.STARTING) "Cancel connection" else "Stop VPN") }
                             OutlinedButton(onClick = { command(VeylVpnService.NEW_CIRCUIT) }, enabled = status.phase == Phase.TEST_ROUTING, modifier = Modifier.fillMaxWidth()) { Text("New Circuit") }

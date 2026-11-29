@@ -9,8 +9,8 @@ LIBS = ROOT / "app" / "libs"
 GEOIP = ROOT / "app" / "src" / "main" / "assets" / "tor-geoip"
 GEOIP_REV = "2a19e4e8ac21c6f59d6c2efc503b000967932602"
 GEOIP_FILES = (
-    ("geoip", 9895356, "268ae8a544cd6175f2a8aa5501bcbe191ec47562"),
-    ("geoip6", 16342488, "8771aa3058e386d645113da537a394231e5a191b"),
+    ("geoip", 9895356, "268ae8a544cd6175f2a8aa5501bcbe191ec47562", "f4c082786dcf75f97c49c99a9dcb223f7db41ff625359fe3f2bfbd03e6ee0b3d"),
+    ("geoip6", 16342488, "8771aa3058e386d645113da537a394231e5a191b", "609d6c039be905a1b9900df487235d600f62d08ca07612dacbd5c59cea648502"),
 )
 ARTIFACTS = (
     ("tor-android-0.4.9.17.1.aar",
@@ -31,11 +31,11 @@ def git_blob_digest(data):
 
 def fetch_geoip():
     GEOIP.mkdir(parents=True, exist_ok=True)
-    for name, size, blob in GEOIP_FILES:
+    for name, size, blob, sha256 in GEOIP_FILES:
         target = GEOIP / name
         if target.exists():
             data = target.read_bytes()
-            if len(data) == size and git_blob_digest(data) == blob:
+            if len(data) == size and git_blob_digest(data) == blob and hashlib.sha256(data).hexdigest() == sha256:
                 print(f"Verified GeoIP {name} sha256={hashlib.sha256(data).hexdigest()}")
                 continue
         url = f"https://raw.githubusercontent.com/guardianproject/tor-android/{GEOIP_REV}/tor-android-binary/src/main/res/raw/{name}"
@@ -44,7 +44,7 @@ def fetch_geoip():
             if not response.geturl().startswith("https://"):
                 raise RuntimeError("Non-HTTPS GeoIP redirect")
             data = response.read(size + 1)
-        if len(data) != size or git_blob_digest(data) != blob:
+        if len(data) != size or git_blob_digest(data) != blob or hashlib.sha256(data).hexdigest() != sha256:
             raise RuntimeError(f"GeoIP source identity mismatch: {name}")
         tmp = target.with_suffix(".download")
         try:

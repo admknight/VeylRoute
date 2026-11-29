@@ -3,6 +3,12 @@ plugins {
     id 'org.jetbrains.kotlin.plugin.compose'
 }
 
+def qualifiedRelease = providers.gradleProperty('qualifiedAndroidRelease').orNull == 'true'
+def signingValues = ['VEYLROUTE_KEYSTORE','VEYLROUTE_STORE_PASSWORD','VEYLROUTE_KEY_ALIAS','VEYLROUTE_KEY_PASSWORD'].collectEntries { [(it): System.getenv(it)] }
+if (qualifiedRelease && (signingValues.values().any { !it } || !file(signingValues['VEYLROUTE_KEYSTORE']).isFile())) {
+    throw new GradleException('Qualified Android signing configuration is unavailable')
+}
+
 android {
     namespace 'com.admknight.veylroute'
     compileSdk {
@@ -15,8 +21,9 @@ android {
         // Pinned HevSocks5Tunnel AAR declares API 29 minimum.
         minSdk 29
         targetSdk 36
-        versionCode 10004
-        versionName '1.0.0-dev'
+        versionCode qualifiedRelease ? 10006 : 10005
+        versionName qualifiedRelease ? '1.0.0' : '1.0.0-dev'
+        buildConfigField 'boolean', 'QUALIFIED_RELEASE', 'false'
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
         ndk { abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64' }
     }
@@ -29,6 +36,25 @@ android {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
+    signingConfigs {
+        if (qualifiedRelease) {
+            production {
+                storeFile file(signingValues['VEYLROUTE_KEYSTORE'])
+                storePassword signingValues['VEYLROUTE_STORE_PASSWORD']
+                keyAlias signingValues['VEYLROUTE_KEY_ALIAS']
+                keyPassword signingValues['VEYLROUTE_KEY_PASSWORD']
+            }
+        }
+    }
+    buildTypes {
+        release {
+            if (qualifiedRelease) {
+                signingConfig signingConfigs.production
+                buildConfigField 'boolean', 'QUALIFIED_RELEASE', 'true'
+            }
+        }
+    }
+    sourceSets { main { assets.srcDirs += ['../licenses'] } }
     buildFeatures { compose true; buildConfig true }
     lint { abortOnError true }
 }
@@ -36,7 +62,7 @@ android {
 // Release variants remain unavailable until the full v1.0 qualification gate passes.
 androidComponents {
     beforeVariants(selector().withBuildType("release")) { variant ->
-        variant.enable = false
+        if (!qualifiedRelease) variant.enable = false
     }
 }
 
@@ -51,4 +77,6 @@ dependencies {
     implementation 'com.netzarchitekten:IPtProxy:5.9.0'
     implementation files('libs/tor-android-0.4.9.17.1.aar', 'libs/hev-socks5-tunnel-2.19.3.aar')
     testImplementation 'junit:junit:4.13.2'
+    androidTestImplementation 'androidx.test:runner:1.6.2'
+    androidTestImplementation 'androidx.test.ext:junit:1.2.1'
 }
