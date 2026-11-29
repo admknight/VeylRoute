@@ -43,7 +43,13 @@ object RoutingPolicy {
             Regex("127\\.0\\.0\\.1:([0-9]{1,5})").matchEntire(text)?.groupValues?.get(1)?.toIntOrNull()
         }?.takeIf { it in 1024..65535 }
 
-    fun torConfig(countries: Set<String>, geoip: String?, geoip6: String?, bridgeMode: String = BridgePolicy.DIRECT, bridges: List<String> = emptyList(), bridgePort: Int? = null): String {
+    fun chooseExits(countries: Set<String>, randomSingle: Boolean, choose: (List<String>) -> String = { it.random() }): Set<String> =
+        if (randomSingle && countries.isNotEmpty()) setOf(choose(countries.sorted()).also { require(it in countries) }) else countries
+
+    fun torConfig(countries: Set<String>, geoip: String?, geoip6: String?, bridgeMode: String = BridgePolicy.DIRECT, bridges: List<String> = emptyList(), bridgePort: Int? = null): String =
+        torConfig(countries, geoip, geoip6, bridgeMode, bridges, if (bridgePort == null) emptyMap() else mapOf(bridgeMode to bridgePort))
+
+    fun torConfig(countries: Set<String>, geoip: String?, geoip6: String?, bridgeMode: String, bridges: List<String>, bridgePorts: Map<String, Int>): String {
         require(countries.all(isoCountries::contains))
         fun quote(path: String): String {
             require(path.none { it == '\n' || it == '\r' || it == '"' || it == '\\' })
@@ -55,7 +61,7 @@ object RoutingPolicy {
             appendLine("ClientOnly 1")
             appendLine("SafeLogging 1")
             appendLine("Log notice stdout")
-            BridgePolicy.torLines(bridgeMode, bridges, bridgePort).forEach { appendLine(it) }
+            BridgePolicy.torLines(bridgeMode, bridges, bridgePorts).forEach { appendLine(it) }
             if (countries.isNotEmpty()) {
                 require(!geoip.isNullOrBlank() && !geoip6.isNullOrBlank())
                 appendLine("GeoIPFile " + quote(geoip))

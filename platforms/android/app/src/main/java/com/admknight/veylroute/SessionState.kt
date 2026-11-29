@@ -11,7 +11,23 @@ data class SessionStatus(val phase: Phase = Phase.IDLE, val detail: String = "No
 object SessionState {
     val status = mutableStateOf(SessionStatus())
     val events = mutableStateOf(listOf<String>())
+    val exitIp = mutableStateOf("Not checked")
+    val beforeCircuit = mutableStateOf("Not checked")
+    val probe = mutableStateOf("Not checked")
+    val sessionExits = mutableStateOf("Automatic")
     private val handler = Handler(Looper.getMainLooper())
+    fun resetDiagnostics(countries: Set<String>) { handler.post {
+        exitIp.value = "Not checked"; beforeCircuit.value = "Not checked"; probe.value = "Not checked"
+        sessionExits.value = countries.sorted().joinToString(", ").ifBlank { "Automatic" }
+    } }
+    fun markCircuit() { handler.post { beforeCircuit.value = exitIp.value } }
+    fun probeMessage(message: String) { handler.post { probe.value = message } }
+    fun probeResult(result: ExitResult, afterCircuit: Boolean) { handler.post {
+        exitIp.value = result.ip
+        probe.value = (if (result.isTor) "Tor check reports Tor exit." else "Tor check did not recognize this exit.") +
+            (if (afterCircuit && beforeCircuit.value != "Not checked") " Previous IP: ${beforeCircuit.value}; current IP: ${result.ip}." else "") +
+            " This checks the SOCKS path only, not device DNS or VPN leakage."
+    } }
     fun publish(next: SessionStatus) {
         handler.post {
             if (status.value != next) {

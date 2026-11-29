@@ -43,6 +43,12 @@ The new branch implements explicit system-wide bypass and selected-app-only capt
 
 See [Android v1.0 feature baseline](V1-FEATURE-BASELINE.md) for the parity and acceptance contract.
 
+## Build 10003 — consolidated device-test candidate
+
+Build 10002 passed both debug variants, unit tests, three-ABI Tor/TUN/IPtProxy checks and GeoIP asset identity checks (run 46314721307). Build 10003 incorporates private WebTunnel, Snowflake using public upstream Orbot data pinned at 0066a76c2e71e8c3707aab7d4805d9215a7c6a6e (BSD-3-Clause notices retained), automatic bridge pool without direct fallback, preflight, Tor-only SOCKS exit check, before/after NEWNYM reporting, random exit selection, user-initiated disconnected Onionoo relay metadata, app icons, consolidated navigation, first-run guide, component inventory and GitHub-only Android stable metadata check. No direct HTTP/DNS fallback is used by the SOCKS exit probe. Metadata checks explicitly use ordinary connectivity while disconnected. Circuit interruption recovery is limited to restoring forwarding when Tor reports ready; no process-death or full automated restart guarantee.
+
+Remaining functional limitations are explicit: custom system DNS providers and website-level bypass are not safely supported by the current mapped DNS/TUN engine; Android Always-on/lockdown and automatic restart across crashes remain unqualified. Installer/update application and component replacement are withheld until signing and integrity validation. The public Snowflake bootstrap data may become stale and does not prove reachability. CI and physical device retesting required. Build concurrency cancels superseded runs on the same ref.
+
 ## Remaining v1.0.0 gates
 
 1. Compile and test the development integration; verify device installation, foreground service consent and native startup, cancellation, repeated connect/disconnect, and Tor control. Unit tests do not verify traffic.

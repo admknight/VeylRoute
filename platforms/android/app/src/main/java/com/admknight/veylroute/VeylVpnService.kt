@@ -36,6 +36,8 @@ class VeylVpnService : VpnService() {
         const val START = "com.admknight.veylroute.START"
         const val STOP = "com.admknight.veylroute.STOP"
         const val NEW_CIRCUIT = "com.admknight.veylroute.NEW_CIRCUIT"
+        const val HEALTH = "com.admknight.veylroute.HEALTH"
+        const val RANDOM_EXIT = "random_single_exit"
         const val PREFS = "routing_settings"
         const val EXITS = "exit_countries"
         const val BYPASS = "bypass_apps"
@@ -47,6 +49,10 @@ class VeylVpnService : VpnService() {
 
     private val main = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadScheduledExecutor()
+    private val probes = Executors.newSingleThreadExecutor()
+    private val probeBusy = AtomicBoolean(false)
+    @Volatile private var lastPort: Int? = null
+    @Volatile private var everForwarded = false
     private val started = AtomicBoolean(false)
     private val stopping = AtomicBoolean(false)
     private val nativeLock = Any()
@@ -65,7 +71,6 @@ class VeylVpnService : VpnService() {
         }
     }
     private var startedAt = 0L
-    private var lastPort: Int? = null
     private var lastCircuit = 0L
 
     private val connection = object : ServiceConnection {
@@ -89,6 +94,7 @@ class VeylVpnService : VpnService() {
         when (intent?.action) {
             STOP -> stopSession()
             NEW_CIRCUIT -> if (started.get() && !stopping.get()) worker.execute { requestCircuit() }
+            HEALTH -> if (started.get() && !stopping.get()) probeExit(false)
             START -> if (started.compareAndSet(false, true)) startSession()
             else -> if (!started.get()) stopSelf()
         }
@@ -109,7 +115,8 @@ class VeylVpnService : VpnService() {
                 startForeground(NOTIFICATION, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED)
             } else startForeground(NOTIFICATION, n)
             val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
-            val countries = RoutingPolicy.countries(prefs.getString(EXITS, "") ?: "")
+            val countries = RoutingPolicy.chooseExits(RoutingPolicy.countries(prefs.getString(EXITS, "") ?: ""), prefs.getBoolean(RANDOM_EXIT, false))
+            SessionState.resetDiagnostics(countries)
             val mode = prefs.getString(ROUTING_MODE, RoutingPolicy.SYSTEM_WIDE) ?: RoutingPolicy.SYSTEM_WIDE
             val routingKey = if (mode == RoutingPolicy.SELECTED_APPS) TOR_APPS else BYPASS
             val packages = RoutingPolicy.routedPackages(mode, prefs.getStringSet(routingKey, emptySet())?.toSet() ?: emptySet(), packageName)
@@ -138,14 +145,14 @@ class VeylVpnService : VpnService() {
                     stage = "IPv6 country database"
                     val ip6 = if (countries.isEmpty()) null else copyGeoip("geoip6")
                     if (stopping.get()) return@execute
-                    stage = "obfs4 transport startup"
-                    val port = if (bridge.mode == BridgePolicy.OBFS4) BridgeTransport.start(this) else null
+                    stage = "bridge transport startup"
+                    val ports = BridgeTransport.start(this, bridge)
                     if (stopping.get()) return@execute
                     stage = "Tor configuration file"
                     val torrc = TorService.getTorrc(this)
                     val parent = requireNotNull(torrc.parentFile)
                     check(parent.isDirectory || parent.mkdirs()) { "Tor configuration directory unavailable" }
-                    val config = RoutingPolicy.torConfig(countries, ip, ip6, bridge.mode, bridge.lines, port)
+                    val config = RoutingPolicy.torConfig(countries, ip, ip6, bridge.mode, bridge.lines, ports)
                     runtimeTorrc = torrc
                     writeAtomic(torrc) { it.write(config.toByteArray(Charsets.UTF_8)) }
                     check(torrc.readText() == config) { "Tor configuration verification failed" }
@@ -230,7 +237,8 @@ class VeylVpnService : VpnService() {
             if (!RoutingPolicy.torReady(bootstrap, circuit, port)) {
                 stopForwarding()
                 val timedOut = android.os.SystemClock.elapsedRealtime() - startedAt > 120_000
-                publish(if (timedOut) Phase.BLOCKED else Phase.STARTING, "Tor circuit not ready; captured traffic blocked.", progress)
+                publish(if (timedOut || everForwarded) Phase.BLOCKED else Phase.STARTING,
+                    if (everForwarded) "Circuit interrupted; waiting for Tor recovery. Captured traffic blocked." else "Tor circuit not ready; captured traffic blocked.", progress)
                 return
             }
             synchronized(nativeLock) {
@@ -248,6 +256,7 @@ class VeylVpnService : VpnService() {
                     return
                 }
             }
+            everForwarded = true
             publish(Phase.TEST_ROUTING, "Tor circuit and tunnel worker reported ready. Traffic and leak tests are unverified.", 100)
         } catch (_: Exception) {
             stopForwarding()
@@ -266,10 +275,30 @@ class VeylVpnService : VpnService() {
             val control = tor?.torControlConnection ?: return
             control.signal("NEWNYM")
             lastCircuit = now
+            SessionState.markCircuit()
             publish(Phase.TEST_ROUTING, "Tor accepted New Circuit request; existing streams are not closed.", 100)
+            probeExit(true)
         } catch (_: Exception) {
             publish(Phase.BLOCKED, "New Circuit request failed. Checking engine status.")
         }
+    }
+
+    private fun probeExit(afterCircuit: Boolean) {
+        val port = lastPort ?: return
+        if (!forwarding || stopping.get() || startupFailure != null || !probeBusy.compareAndSet(false, true)) return
+        SessionState.probeMessage("Checking Tor exit through local SOCKS only…")
+        try {
+            probes.execute {
+                try {
+                    val result = TorProbe.check(port)
+                    if (!stopping.get() && forwarding && lastPort == port && startupFailure == null) {
+                        SessionState.probeResult(result, afterCircuit)
+                    }
+                } catch (_: Exception) {
+                    if (!stopping.get()) SessionState.probeMessage("Tor exit check failed. No direct fallback was attempted.")
+                } finally { probeBusy.set(false) }
+            }
+        } catch (_: java.util.concurrent.RejectedExecutionException) { probeBusy.set(false) }
     }
 
     private fun stopForwarding() = synchronized(nativeLock) {
@@ -285,6 +314,7 @@ class VeylVpnService : VpnService() {
         if (!stopping.compareAndSet(false, true)) return
         publish(Phase.STOPPING, "Stopping test VPN. Direct connectivity will resume.")
         worker.shutdownNow()
+        probes.shutdownNow()
         Thread {
             stopForwarding()
             runCatching { BridgeTransport.stop() }
@@ -320,6 +350,7 @@ class VeylVpnService : VpnService() {
     override fun onDestroy() {
         stopping.set(true)
         worker.shutdownNow()
+        probes.shutdownNow()
         stopForwarding()
         runCatching { BridgeTransport.stop() }
         cleanup()

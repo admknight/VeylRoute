@@ -10,6 +10,9 @@ on:
       - 'platforms/android/**'
       - '.github/workflows/android-foundation.yml'
   workflow_dispatch:
+concurrency:
+  group: android-build-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
