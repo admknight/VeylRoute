@@ -15,7 +15,6 @@ import javax.net.ssl.HttpsURLConnection
 /** GitHub-only stable signed APK staging; no silent installation and no debug-to-release signing bypass. */
 object VerifiedUpdate {
     data class Asset(val tag: String, val name: String, val url: String, val digest: String, val checksumUrl: String)
-    private val hashPattern = Regex("[0-9a-f]{64}")
     private const val maxApk = 200L * 1024L * 1024L
     private fun eligible(context: Context) {
         check(BuildConfig.FLAVOR == "github")
@@ -73,21 +72,16 @@ object VerifiedUpdate {
         val current=pm.getPackageInfo(context.packageName,PackageManager.GET_SIGNING_CERTIFICATES)
         @Suppress("DEPRECATION")
         val candidate=pm.getPackageArchiveInfo(file.absolutePath,PackageManager.GET_SIGNING_CERTIFICATES) ?: error("APK metadata unavailable")
-        check(candidate.packageName==context.packageName && candidate.longVersionCode>current.longVersionCode)
-        check(candidate.versionName==asset.tag.removePrefix("android-v"))
         fun signer(info:android.content.pm.PackageInfo):Set<String> {
             val signatures=requireNotNull(info.signingInfo).apkContentsSigners
             require(signatures.isNotEmpty())
             return signatures.map { sig -> MessageDigest.getInstance("SHA-256").digest(sig.toByteArray()).joinToString("") { "%02x".format(it.toInt() and 255) } }.toSet()
         }
-        check(signer(candidate)==signer(current)) { "APK signer does not match installed app. Debug and release signing may differ." }
+        UpdatePolicy.verifyIdentity(context.packageName,current.longVersionCode,signer(current),candidate.packageName,candidate.longVersionCode,candidate.versionName,signer(candidate),asset.tag)
     }
-    fun stage(context: Context, asset: Asset): File {
+    @Synchronized fun stage(context: Context, asset: Asset): File {
         eligible(context)
-        require(Regex("android-v[0-9]+\\.[0-9]+\\.[0-9]+").matches(asset.tag))
-        require(asset.name=="VeylRoute-Android-${asset.tag.removePrefix("android-v")}-GitHub.apk" && hashPattern.matches(asset.digest))
-        val base="https://github.com/admknight/VeylRoute/releases/download/${asset.tag}/"
-        require(asset.url==base+asset.name && asset.checksumUrl==base+"SHA256SUMS-Android.txt")
+        UpdatePolicy.validateAsset(asset.tag,asset.name,asset.url,asset.digest,asset.checksumUrl)
         val dir=File(context.cacheDir,"verified-updates")
         check(dir.isDirectory || dir.mkdirs())
         val manifest=File(dir,"checksums.tmp")
@@ -95,9 +89,7 @@ object VerifiedUpdate {
         val final=File(dir,asset.name)
         try {
             download(asset.checksumUrl,manifest,128*1024L)
-            val entries=manifest.readLines().mapNotNull { Regex("([0-9a-fA-F]{64})[ \\t]+\\*?([^/\\\\]+)").matchEntire(it.trim()) }
-            val matches=entries.filter { it.groupValues[2]==asset.name }
-            check(matches.size==1 && matches.single().groupValues[1].lowercase()==asset.digest)
+            check(UpdatePolicy.checksumMatches(manifest.readLines(),asset.name,asset.digest))
             check(download(asset.url,partial,maxApk)==asset.digest)
             // The archive parser expects an APK path; verify after staging with a valid extension.
             check(!final.exists() || final.delete())
@@ -106,7 +98,7 @@ object VerifiedUpdate {
             catch(e:Exception) { final.delete(); throw e }
         } finally { manifest.delete(); partial.delete() }
     }
-    fun install(context: Context, asset: Asset, file: File): Intent {
+    @Synchronized fun install(context: Context, asset: Asset, file: File): Intent {
         eligible(context); verifyArchive(context,file,asset)
         check(context.packageManager.canRequestPackageInstalls()) { "Allow this app to install unknown apps in Android settings." }
         val uri=FileProvider.getUriForFile(context,context.packageName+".updates",file)

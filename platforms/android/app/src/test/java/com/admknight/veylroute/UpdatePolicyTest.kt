@@ -1,0 +1,33 @@
+package com.admknight.veylroute
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class UpdatePolicyTest {
+    private val tag="android-v1.0.0"
+    private val name="VeylRoute-Android-1.0.0-GitHub.apk"
+    private val base="https://github.com/admknight/VeylRoute/releases/download/$tag/"
+    private val hash="a".repeat(64)
+    @Test fun exactAndroidAssetOnly() {
+        UpdatePolicy.validateAsset(tag,name,base+name,hash,base+"SHA256SUMS-Android.txt")
+        assertThrows(IllegalArgumentException::class.java) { UpdatePolicy.validateAsset("v3.0.1",name,base+name,hash,base+"SHA256SUMS-Android.txt") }
+        assertThrows(IllegalArgumentException::class.java) { UpdatePolicy.validateAsset(tag,name,"https://example.org/$name",hash,base+"SHA256SUMS-Android.txt") }
+    }
+    @Test fun rejectsChangedOrAmbiguousManifest() {
+        assertTrue(UpdatePolicy.checksumMatches(listOf("$hash  $name"),name,hash))
+        assertFalse(UpdatePolicy.checksumMatches(listOf("${"b".repeat(64)}  $name"),name,hash))
+        assertFalse(UpdatePolicy.checksumMatches(listOf("$hash  $name","$hash  $name"),name,hash))
+        assertFalse(UpdatePolicy.checksumMatches(listOf("$hash  ../$name"),name,hash))
+    }
+    @Test fun rejectsWrongSignerPackageAndDowngrade() {
+        val s=setOf("signer-a")
+        UpdatePolicy.verifyIdentity("pkg",1,s,"pkg",2,"1.0.0",s,tag)
+        assertThrows(IllegalArgumentException::class.java) { UpdatePolicy.verifyIdentity("pkg",1,s,"other",2,"1.0.0",s,tag) }
+        assertThrows(IllegalArgumentException::class.java) { UpdatePolicy.verifyIdentity("pkg",1,s,"pkg",1,"1.0.0",s,tag) }
+        assertThrows(IllegalArgumentException::class.java) { UpdatePolicy.verifyIdentity("pkg",1,s,"pkg",2,"1.0.0",setOf("signer-b"),tag) }
+        assertThrows(IllegalArgumentException::class.java) { UpdatePolicy.verifyIdentity("pkg",1,s,"pkg",2,"2.0.0",s,tag) }
+    }
+    @Test fun numericVersionOrder() {
+        assertTrue(UpdatePolicy.compare(UpdatePolicy.version("android-v1.10.0"),UpdatePolicy.version("android-v1.2.0")) > 0)
+    }
+}

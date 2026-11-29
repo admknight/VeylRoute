@@ -232,12 +232,14 @@ class PolicyProxy(private val torPort: Int, private val policy: NetworkPolicy) :
                     }
                     check(Regex("HTTP/1\\.[01] 200(?: .*)?").matches(line()))
                     val headers = mutableMapOf<String,String>()
+                    var headersEnded = false
                     for (i in 0..63) {
-                        val l = line(); if (l.isEmpty()) break
+                        val l = line(); if (l.isEmpty()) { headersEnded = true; break }
                         val key = l.substringBefore(':').lowercase(java.util.Locale.ROOT)
                         check(':' in l && key !in headers)
                         headers[key] = l.substringAfter(':').trim()
                     }
+                    check(headersEnded)
                     check(headers["content-type"]?.substringBefore(';')?.trim() == "application/dns-message")
                     check(headers["transfer-encoding"] == null)
                     val len = headers["content-length"]?.toIntOrNull()

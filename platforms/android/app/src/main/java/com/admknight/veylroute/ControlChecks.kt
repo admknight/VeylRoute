@@ -68,9 +68,11 @@ object ControlChecks {
             !it.optBoolean("draft") && !it.optBoolean("prerelease") &&
                 Regex("android-v[0-9]+\\.[0-9]+\\.[0-9]+").matches(it.optString("tag_name")) &&
                 it.optJSONArray("assets")?.let { assets -> (0 until assets.length()).any { i -> assets.getJSONObject(i).optString("name").endsWith(".apk", true) } } == true
-        }.sortedWith(compareByDescending<JSONObject> { it.optString("published_at") })
+        }.filter { runCatching { UpdatePolicy.version(it.getString("tag_name")) }.isSuccess }
+            .sortedWith { a,b -> UpdatePolicy.compare(UpdatePolicy.version(b.getString("tag_name")),UpdatePolicy.version(a.getString("tag_name"))) }
         val latest = candidates.firstOrNull() ?: return Update("No stable Android release is published.", null)
         val tag = latest.getString("tag_name")
+        if (!BuildConfig.DEBUG && UpdatePolicy.compare(UpdatePolicy.version(tag),UpdatePolicy.version(BuildConfig.VERSION_NAME)) <= 0) return Update("Already on the latest Android release.",null)
         val name = "VeylRoute-Android-${tag.removePrefix("android-v")}-GitHub.apk"
         val assets = latest.getJSONArray("assets")
         val list = (0 until assets.length()).map { assets.getJSONObject(it) }

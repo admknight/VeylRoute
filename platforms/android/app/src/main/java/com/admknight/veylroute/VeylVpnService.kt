@@ -113,6 +113,7 @@ class VeylVpnService : VpnService() {
 
     private fun startSession() {
         if (!BuildConfig.DEBUG || prepare(this) != null) {
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(SESSION_REQUESTED, false).commit()
             publish(Phase.ERROR, "Development VPN is unavailable or permission was not granted.")
             stopSelf()
             return
@@ -194,6 +195,7 @@ class VeylVpnService : VpnService() {
             worker.scheduleWithFixedDelay({ checkEngine() }, 1, 2, TimeUnit.SECONDS)
         } catch (_: Exception) {
             if (tun == null) {
+                getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(SESSION_REQUESTED, false).commit()
                 publish(Phase.ERROR, "VPN could not be established. No protection is active.")
                 stopSelf()
             } else publish(Phase.BLOCKED, "Startup failed. Captured traffic remains blocked.")
@@ -242,6 +244,11 @@ class VeylVpnService : VpnService() {
             return
         }
         try {
+            if (isLockdownEnabled && networkPolicy.bypass.isNotEmpty()) {
+                stopForwarding()
+                failStartup("Lockdown policy", "Direct host exceptions are incompatible")
+                return
+            }
             val service = tor
             val control = service?.torControlConnection
             val bootstrap = if (control != null) control.getInfo("status/bootstrap-phase") else null
@@ -266,7 +273,7 @@ class VeylVpnService : VpnService() {
                     val proxy = if (networkPolicy.dns != DnsMode.MAPPED || networkPolicy.bypass.isNotEmpty()) PolicyProxy(torPort, networkPolicy) else null
                     policyProxy = proxy
                     writeAtomic(cfg) { it.write(RoutingPolicy.tunnelConfig(proxy?.port ?: torPort, networkPolicy, proxy?.username, proxy?.password).toByteArray(Charsets.UTF_8)) }
-                    val fd = tun?.fd ?: return
+                    val fd = tun?.fd ?: run { proxy?.close(); policyProxy = null; return }
                     forwarding = TProxyService.TProxyStartService(cfg.absolutePath, fd)
                     lastPort = port
                     if (!forwarding) { policyProxy?.close(); policyProxy = null }
@@ -290,7 +297,7 @@ class VeylVpnService : VpnService() {
     private fun requestCircuit() {
         if (!forwarding || stopping.get() || startupFailure != null) return
         val now = android.os.SystemClock.elapsedRealtime()
-        if (now - lastCircuit < 10_000) return
+        if (lastCircuit != 0L && now - lastCircuit < 10_000) return
         try {
             val control = tor?.torControlConnection ?: return
             control.signal("NEWNYM")
@@ -322,12 +329,12 @@ class VeylVpnService : VpnService() {
     }
 
     private fun stopForwarding() = synchronized(nativeLock) {
+        policyProxy?.close()
+        policyProxy = null
         if (forwarding) {
             // External descriptor remains owned by this VPN service.
             try { TProxyService.TProxyStopService() } catch (_: Exception) {} catch (_: LinkageError) {}
         }
-        policyProxy?.close()
-        policyProxy = null
         runCatching { AtomicFile(File(filesDir, "tunnel-dev.yml")).delete() }
         forwarding = false
         lastPort = null

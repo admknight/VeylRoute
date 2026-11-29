@@ -77,7 +77,7 @@ object RoutingPolicy {
         require(username == null || (Regex("[a-zA-Z0-9]{16,64}").matches(username) && Regex("[a-zA-Z0-9]{16,64}").matches(requireNotNull(password))))
         require((policy.dns == DnsMode.MAPPED && policy.bypass.isEmpty()) || username != null)
         val auth = if (username == null) "" else "\n  username: $username\n  password: $password"
-        val mapping = if (policy.dns == DnsMode.MAPPED) """\nmapdns:\n  address: $DNS_IPV4\n  port: 53\n  network: 100.64.0.0\n  netmask: 255.192.0.0\n  cache-size: 10000""" else ""
+        val mapping = if (policy.dns == DnsMode.MAPPED) "\nmapdns:\n  address: $DNS_IPV4\n  port: 53\n  network: 100.64.0.0\n  netmask: 255.192.0.0\n  cache-size: 10000" else ""
         return """
 tunnel:
   name: tun0

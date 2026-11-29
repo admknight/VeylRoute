@@ -62,6 +62,7 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun VeylRouteScreen() {
         var page by remember { mutableStateOf(Page.HOME) }
+        var lightTheme by remember { mutableStateOf(prefs.getBoolean("light_theme", false)) }
         var menu by remember { mutableStateOf(false) }
         var firstRun by remember { mutableStateOf(!prefs.getBoolean("setup_guide_seen", false)) }
         var preflight by remember { mutableStateOf("Not checked") }
@@ -84,7 +85,7 @@ class MainActivity : ComponentActivity() {
         var routingMode by remember { mutableStateOf(prefs.getString(VeylVpnService.ROUTING_MODE, RoutingPolicy.SYSTEM_WIDE) ?: RoutingPolicy.SYSTEM_WIDE) }
         var torApps by remember { mutableStateOf(prefs.getStringSet(VeylVpnService.TOR_APPS, emptySet())?.toSet() ?: emptySet()) }
         val loadedBridge = remember { runCatching { BridgeStore.load(this) } }
-        var bridgeMode by remember { mutableStateOf(loadedBridge.getOrNull()?.mode ?: BridgePolicy.DIRECT) }
+        var bridgeMode by remember { mutableStateOf(loadedBridge.getOrNull()?.mode ?: BridgePolicy.AUTO) }
         var bridgeText by remember { mutableStateOf(loadedBridge.getOrNull()?.lines?.joinToString("\n") ?: "") }
         var bridgeMessage by remember { mutableStateOf(if (loadedBridge.isFailure) "Saved bridge settings could not be opened. Re-enter and save them." else "") }
         var bridgeDirty by remember { mutableStateOf(loadedBridge.isFailure) }
@@ -95,16 +96,19 @@ class MainActivity : ComponentActivity() {
         var saved by remember { mutableStateOf(false) }
         var consentNotice by remember { mutableStateOf(false) }
         var stopNotice by remember { mutableStateOf(false) }
-        val scheme = darkColorScheme(primary = Cyan, background = Navy, surface = PanelColor, onBackground = Color.White, onSurface = Color.White)
+        val scheme = if (lightTheme) lightColorScheme(primary = Color(0xFF007987), background = Color(0xFFF4F7FA), surface = Color.White, onBackground = Color(0xFF142539), onSurface = Color(0xFF142539), onSurfaceVariant = Color(0xFF475569)) else darkColorScheme(primary = Cyan, background = Navy, surface = PanelColor, onBackground = Color.White, onSurface = Color.White, onSurfaceVariant = Muted)
+        val mutedColor = scheme.onSurfaceVariant
+        val accentColor = scheme.primary
+        SideEffect { enableEdgeToEdge(statusBarStyle = if (lightTheme) SystemBarStyle.light(android.graphics.Color.WHITE, android.graphics.Color.DKGRAY) else SystemBarStyle.dark(android.graphics.Color.rgb(9,22,37)), navigationBarStyle = if (lightTheme) SystemBarStyle.light(android.graphics.Color.WHITE, android.graphics.Color.DKGRAY) else SystemBarStyle.dark(android.graphics.Color.rgb(9,22,37))) }
         MaterialTheme(colorScheme = scheme) {
-            Surface(modifier = Modifier.fillMaxSize(), color = Navy, contentColor = Color.White) {
-            Column(Modifier.fillMaxSize().background(Navy).safeDrawingPadding()) {
+            Surface(modifier = Modifier.fillMaxSize(), color = scheme.background, contentColor = scheme.onBackground) {
+            Column(Modifier.fillMaxSize().background(scheme.background).safeDrawingPadding()) {
                 Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
                     Image(painterResource(R.drawable.veylroute_mark), "VeylRoute logo", Modifier.size(40.dp))
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text("VeylRoute", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
-                        Text("1.0.0-dev · build ${BuildConfig.VERSION_CODE}", color = Muted, style = MaterialTheme.typography.labelMedium)
+                        Text("1.0.0-dev · build ${BuildConfig.VERSION_CODE}", color = mutedColor, style = MaterialTheme.typography.labelMedium)
                     }
                     Box {
                         TextButton(onClick = { menu = true }) { Text("More") }
@@ -118,7 +122,7 @@ class MainActivity : ComponentActivity() {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                     listOf(Page.HOME, Page.EXITS, Page.APPS, Page.BRIDGES).forEach { item ->
                         TextButton(onClick = { page = item }, modifier = Modifier.weight(1f)) {
-                            Text(item.title, color = if (page == item) Cyan else Muted)
+                            Text(item.title, color = if (page == item) accentColor else mutedColor)
                         }
                     }
                 }
@@ -131,18 +135,19 @@ class MainActivity : ComponentActivity() {
                             if (status.phase == Phase.STARTING || status.phase == Phase.BLOCKED) {
                                 Spacer(Modifier.height(8.dp))
                                 LinearProgressIndicator(progress = { status.progress / 100f }, modifier = Modifier.fillMaxWidth())
-                                Text("Bootstrap: ${status.progress}%", color = Muted)
+                                Text("Bootstrap: ${status.progress}%", color = mutedColor)
                             }
                             Spacer(Modifier.height(16.dp))
                             InfoCard("Connection setup", (if (routingMode == RoutingPolicy.SELECTED_APPS) "Selected apps only" else "System-wide") + " · " + BridgePolicy.label(bridgeMode))
-                            if (bridgeDirty) Text("Save bridge changes before connecting.", color = Cyan)
+                            if (bridgeDirty) Text("Save bridge changes before connecting.", color = accentColor)
+                            if (networkDirty) Text("Save network policy before connecting.", color = accentColor)
                             Button(onClick = { consentNotice = true }, enabled = !status.active && BuildConfig.DEBUG && !bridgeDirty && !networkDirty && !checking && (routingMode != RoutingPolicy.SELECTED_APPS || torApps.isNotEmpty()), modifier = Modifier.fillMaxWidth()) { Text("Connect (development)") }
-                            if (routingMode == RoutingPolicy.SELECTED_APPS && torApps.isEmpty()) Text("Choose apps on the Apps page first.", color = Cyan)
+                            if (routingMode == RoutingPolicy.SELECTED_APPS && torApps.isEmpty()) Text("Choose apps on the Apps page first.", color = accentColor)
                             OutlinedButton(onClick = { stopNotice = true }, enabled = status.active && status.phase != Phase.STOPPING, modifier = Modifier.fillMaxWidth()) { Text(if (status.phase == Phase.STARTING) "Cancel connection" else "Stop VPN") }
                             OutlinedButton(onClick = { command(VeylVpnService.NEW_CIRCUIT) }, enabled = status.phase == Phase.TEST_ROUTING, modifier = Modifier.fillMaxWidth()) { Text("New Circuit") }
                             InfoCard("Exit IP / session choice", if (status.active) "${SessionState.exitIp.value} · ${SessionState.sessionExits.value}" else "Disconnected")
                             OutlinedButton(onClick = { command(VeylVpnService.HEALTH) }, enabled = status.phase == Phase.TEST_ROUTING, modifier = Modifier.fillMaxWidth()) { Text("Check Tor exit IP") }
-                            Text(SessionState.probe.value, color = Muted)
+                            Text(SessionState.probe.value, color = mutedColor)
                             InfoCard("Qualification", "Development build. Tor does not carry arbitrary UDP. Captured traffic is intended to remain blocked during startup and interruption; DNS, IPv6, process-death and recovery are not qualified.")
                             Spacer(Modifier.height(12.dp))
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -152,18 +157,18 @@ class MainActivity : ComponentActivity() {
                                     clipboard.setPrimaryClip(android.content.ClipData.newPlainText("VeylRoute diagnostics", SessionState.events.value.joinToString("\n")))
                                 }, enabled = SessionState.events.value.isNotEmpty()) { Text("Copy log") }
                             }
-                            SessionState.events.value.forEach { Text(it, color = Muted, style = MaterialTheme.typography.bodySmall) }
+                            SessionState.events.value.forEach { Text(it, color = mutedColor, style = MaterialTheme.typography.bodySmall) }
                         }
                         Page.EXITS -> {
                             val selected = remember(exits) { runCatching { RoutingPolicy.countries(exits) }.getOrDefault(emptySet()) }
-                            Text("Choose one or more exit countries. Automatic uses Tor's normal exit selection. Changes apply on the next connection.", color = Muted)
-                            if (status.active) Text("Stop VPN before changing routing settings.", color = Cyan)
+                            Text("Choose one or more exit countries. Automatic uses Tor's normal exit selection. Changes apply on the next connection.", color = mutedColor)
+                            if (status.active) Text("Stop VPN before changing routing settings.", color = accentColor)
                             InfoCard("Selected exits", if (selected.isEmpty()) "Automatic" else selected.sorted().joinToString(", ") { code -> countries.firstOrNull { it.first == code }?.second ?: code })
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Checkbox(checked = randomExit, enabled = !status.active, onCheckedChange = { randomExit = it; saved = false })
                                 Text("Choose one random country from the pool per connection")
                             }
-                            Text(availabilityNote, color = Muted)
+                            Text(availabilityNote, color = mutedColor)
                             OutlinedButton(enabled = !status.active && !checking, onClick = {
                                 checking = true; availability = null; availabilityNote = "Fetching Tor Project relay metadata directly…"
                                 scope.launch {
@@ -185,11 +190,11 @@ class MainActivity : ComponentActivity() {
                                         })
                                         Column(Modifier.weight(1f)) {
                                             Text("$name ($code)")
-                                            availability?.let { Text("${it[code] ?: 0} listed exits", color = Muted, style = MaterialTheme.typography.bodySmall) }
+                                            availability?.let { Text("${it[code] ?: 0} listed exits", color = mutedColor, style = MaterialTheme.typography.bodySmall) }
                                         }
                                     }
                                 }
-                                if (filtered.isEmpty()) item { Text("No matching countries.", color = Muted) }
+                                if (filtered.isEmpty()) item { Text("No matching countries.", color = mutedColor) }
                             }
                             exitError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                             Button(enabled = !status.active, onClick = {
@@ -199,7 +204,7 @@ class MainActivity : ComponentActivity() {
                                     exits = normalized; saved = true; exitError = null
                                 } catch (e: IllegalArgumentException) { exitError = e.message }
                             }, modifier = Modifier.fillMaxWidth()) { Text("Save exit selection") }
-                            if (saved) Text("Saved. Applies on next connection.", color = Cyan)
+                            if (saved) Text("Saved. Applies on next connection.", color = accentColor)
                         }
                         Page.APPS -> {
                             Text("Routing mode", fontWeight = FontWeight.SemiBold)
@@ -219,8 +224,8 @@ class MainActivity : ComponentActivity() {
                                 if (selectedOnly) torApps = value else bypass = value
                                 prefs.edit().putStringSet(selectionKey, value).apply()
                             }
-                            Text(if (selectedOnly) "Only checked apps are captured by the VPN. Other apps use normal connectivity." else "Checked apps bypass Tor and use normal connectivity.", color = Muted)
-                            Text("VeylRoute itself is excluded for Tor transport. Only launcher-visible apps are listed. Changes apply on next start.", color = Muted)
+                            Text(if (selectedOnly) "Only checked apps are captured by the VPN. Other apps use normal connectivity." else "Checked apps bypass Tor and use normal connectivity.", color = mutedColor)
+                            Text("VeylRoute itself is excluded for Tor transport. Only launcher-visible apps are listed. Changes apply on next start.", color = mutedColor)
                             val apps = remember {
                                 val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
                                 packageManager.queryIntentActivities(launcher, 0)
@@ -232,11 +237,11 @@ class MainActivity : ComponentActivity() {
                                     setApps(currentApps.filter { name -> apps.any { it.first == name } }.toSet())
                                 }) { Text("Remove unavailable app selections") }
                             }
-                            if (status.active) Text("Stop VPN before changing routing settings.", color = Cyan)
+                            if (status.active) Text("Stop VPN before changing routing settings.", color = accentColor)
                             OutlinedTextField(value = appSearch, onValueChange = { appSearch = it }, label = { Text("Search installed apps") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                            Text("${currentApps.size} apps " + if (selectedOnly) "selected for Tor" else "excluded", color = Muted)
+                            Text("${currentApps.size} apps " + if (selectedOnly) "selected for Tor" else "excluded", color = mutedColor)
                             val filtered = apps.filter { (name, label) -> name.contains(appSearch, ignoreCase = true) || label.contains(appSearch, ignoreCase = true) }
-                            if (filtered.isEmpty()) Text("No matching apps.", color = Muted)
+                            if (filtered.isEmpty()) Text("No matching apps.", color = mutedColor)
                             filtered.forEach { (name, label) ->
                                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                     Checkbox(checked = name in currentApps, enabled = !status.active, onCheckedChange = { checked ->
@@ -246,7 +251,7 @@ class MainActivity : ComponentActivity() {
                                     icon?.let { Image(it, contentDescription = null, modifier = Modifier.size(36.dp)); Spacer(Modifier.width(10.dp)) }
                                     Column(Modifier.weight(1f)) {
                                         Text(label)
-                                        Text(name, color = Muted, style = MaterialTheme.typography.bodySmall)
+                                        Text(name, color = mutedColor, style = MaterialTheme.typography.bodySmall)
                                     }
                                 }
                             }
@@ -259,7 +264,7 @@ class MainActivity : ComponentActivity() {
                                     Text(label)
                                 }
                             }
-                            Text("Paste complete obfs4 or WebTunnel lines, one per line. Snowflake uses built-in public configuration. Automatic mode offers configured bridges and Snowflake to Tor, never direct Tor. Saved private lines are encrypted with Android Keystore.", color = Muted)
+                            Text("Paste complete obfs4 or WebTunnel lines, one per line. Snowflake uses built-in public configuration. Automatic mode offers configured bridges and Snowflake to Tor, never direct Tor. Saved private lines are encrypted with Android Keystore.", color = mutedColor)
                             OutlinedTextField(value = bridgeText, onValueChange = { bridgeText = it.take(32768); bridgeDirty = true; bridgeMessage = "" },
                                 label = { Text("Private bridge lines") }, enabled = !status.active, minLines = 5, maxLines = 8, modifier = Modifier.fillMaxWidth())
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -287,10 +292,10 @@ class MainActivity : ComponentActivity() {
                                 } catch (e: IllegalArgumentException) { e.message ?: "Invalid bridge settings." }
                                 catch (_: Exception) { "Could not save encrypted bridge settings." }
                             }, modifier = Modifier.fillMaxWidth()) { Text("Save bridge settings") }
-                            if (bridgeMessage.isNotBlank()) Text(bridgeMessage, color = Cyan)
+                            if (bridgeMessage.isNotBlank()) Text(bridgeMessage, color = accentColor)
                             Spacer(Modifier.height(16.dp))
                             Text("Get new bridges", fontWeight = FontWeight.SemiBold)
-                            Text("These external services are operated by the Tor Project. Request obfs4 or WebTunnel lines and paste them above. The bot accepts /obfs4. Email requests use Gmail or Riseup.", color = Muted)
+                            Text("These external services are operated by the Tor Project. Request obfs4 or WebTunnel lines and paste them above. The bot accepts /obfs4. Email requests use Gmail or Riseup.", color = mutedColor)
                             listOf("Official bridge website" to "https://bridges.torproject.org/",
                                 "Telegram bridge bot" to "https://t.me/GetBridgesBot",
                                 "Email bridge request" to "mailto:bridges@torproject.org?subject=get%20transport%20obfs4",
@@ -320,6 +325,10 @@ class MainActivity : ComponentActivity() {
                             OutlinedButton(enabled = status.active && status.phase != Phase.STOPPING, onClick = { stopNotice = true }, modifier = Modifier.fillMaxWidth()) { Text("Stop / recover connectivity") }
                         }
                         Page.SETTINGS -> {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text("Light appearance", modifier = Modifier.weight(1f))
+                                Switch(checked = lightTheme, onCheckedChange = { lightTheme = it; prefs.edit().putBoolean("light_theme", it).apply() })
+                            }
                             InfoCard("Traffic capture", "Both IP families are routed to the test TUN. Explicitly excluded or non-selected apps and the engine UID use normal connectivity. Always-on/lockdown and crash recovery are not yet qualified.")
                             Text("DNS policy", fontWeight = FontWeight.SemiBold)
                             DnsMode.entries.forEach { mode ->
@@ -328,10 +337,10 @@ class MainActivity : ComponentActivity() {
                                     Text(mode.title)
                                 }
                             }
-                            Text("DoH modes send only virtual DNS requests through Tor. Other UDP is blocked; apps using their own DNS may not use this provider. Actual device DNS containment is not verified.", color = Muted)
+                            Text("DoH modes send only virtual DNS requests through Tor. Other UDP is blocked; apps using their own DNS may not use this provider. Actual device DNS containment is not verified.", color = mutedColor)
                             Text("Direct HTTPS host exceptions", fontWeight = FontWeight.SemiBold)
                             OutlinedTextField(value = hostText, onValueChange = { hostText = it; networkDirty = true }, enabled = !status.active, label = { Text("Exact domain names, one per line") }, minLines = 3, modifier = Modifier.fillMaxWidth())
-                            Text("Optional, mapped DNS only. Explicit hostname-form TCP/443 connections to listed public IPv4 hosts use direct connectivity including DNS lookup. IP-only connections, other ports, and unmatched hosts stay on Tor. This is not URL/path or virtual-host isolation. Leave empty for privacy.", color = Muted)
+                            Text("Optional, mapped DNS only. A listed hostname must match a readable initial TLS ClientHello before any direct DNS or public IPv4 TCP/443. Ambiguous, encrypted or fragmented hello is denied. Other ports, IP-only and unmatched requests stay on Tor. This is not URL/path isolation. Leave empty for privacy.", color = mutedColor)
                             Button(enabled = !status.active, onClick = {
                                 networkMessage = try {
                                     val policy = NetworkPolicy(dnsMode, NetworkPolicy.hosts(hostText))
@@ -341,20 +350,20 @@ class MainActivity : ComponentActivity() {
                                     "Saved for next connection."
                                 } catch (e: Exception) { "Invalid settings: ${e.message ?: "review DNS and host entries"}" }
                             }, modifier = Modifier.fillMaxWidth()) { Text("Save network policy") }
-                            if (networkMessage.isNotBlank()) Text(networkMessage, color = Cyan)
+                            if (networkMessage.isNotBlank()) Text(networkMessage, color = accentColor)
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Checkbox(checked = autoReconnect, enabled = !status.active, onCheckedChange = { autoReconnect = it; prefs.edit().putBoolean(VeylVpnService.AUTO_RECONNECT, it).apply() })
                                 Text("Request reconnect after Android service restart")
                             }
                             OutlinedButton(onClick = { runCatching { startActivity(Intent(android.provider.Settings.ACTION_VPN_SETTINGS)) } }, modifier = Modifier.fillMaxWidth()) { Text("Android Always-on / lockdown settings") }
-                            Text("Android controls Always-on and lockdown. Use system-wide without direct exceptions for lockdown. Crash and process-death behavior still requires qualification.", color = Muted)
+                            Text("Android controls Always-on and lockdown. Use system-wide without direct exceptions for lockdown. Crash and process-death behavior still requires qualification.", color = mutedColor)
                             OutlinedButton(onClick = { page = Page.HELP }, modifier = Modifier.fillMaxWidth()) { Text("Setup and troubleshooting") }
                             InfoCard("Distribution", "Channel: ${BuildConfig.FLAVOR}. Release variants intentionally disabled.")
                         }
                         Page.UPDATES -> {
                             InfoCard("Installed components", "Tor Android 0.4.9.17.1\nHevSocks5Tunnel 2.19.3\nIPtProxy 5.9.0\nApp ${BuildConfig.VERSION_NAME} · ${BuildConfig.VERSION_CODE}\nComponents are packaged with the application.")
                             if (BuildConfig.FLAVOR == "github") {
-                                Text("The check uses GitHub directly while disconnected; it never treats Windows or Linux releases as Android updates.", color = Muted)
+                                Text("The check uses GitHub directly while disconnected; it never treats Windows or Linux releases as Android updates.", color = mutedColor)
                                 InfoCard("Android release", update.summary)
                                 OutlinedButton(enabled = !status.active && !checking, onClick = {
                                     checking = true
@@ -384,12 +393,12 @@ class MainActivity : ComponentActivity() {
                                     }, modifier = Modifier.fillMaxWidth()) { Text("Install verified APK (Android confirmation)") } }
                                     OutlinedButton(enabled = !status.active, onClick = { runCatching { startActivity(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName"))) } }, modifier = Modifier.fillMaxWidth()) { Text("Android install permission") }
                                 }
-                                if (updateMessage.isNotBlank()) Text(updateMessage, color = Muted)
+                                if (updateMessage.isNotBlank()) Text(updateMessage, color = mutedColor)
                                 update.url?.let { link -> OutlinedButton(enabled = !status.active, onClick = {
                                     runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link))) }
                                 }, modifier = Modifier.fillMaxWidth()) { Text("View release") } }
                             } else InfoCard("Google Play", "Updates for this variant must be provided by Google Play. No sideload updater.")
-                            Text("GitHub updates require verified APK metadata, SHA-256 manifest, matching signer and Android installation confirmation. Native components are updated atomically with the APK; no independent native binary replacement. Production upgrade and signing still require qualification.", color = Muted)
+                            Text("GitHub updates require verified APK metadata, SHA-256 manifest, matching signer and Android installation confirmation. Native components are updated atomically with the APK; no independent native binary replacement. Production upgrade and signing still require qualification.", color = mutedColor)
                         }
                         Page.HELP -> {
                             InfoCard("1 · Connection method", "Choose private obfs4, WebTunnel, Snowflake or automatic bridges on Bridges. Use Direct Tor only if suitable for your network. Save the configuration.")
@@ -408,10 +417,10 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
-                HorizontalDivider(color = PanelColor)
+                HorizontalDivider(color = scheme.outlineVariant)
                 Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
                     listOf(Page.HEALTH, Page.SETTINGS, Page.UPDATES).forEach { item ->
-                        TextButton(onClick = { page = item }) { Text(item.title, color = if (page == item) Cyan else Muted) }
+                        TextButton(onClick = { page = item }) { Text(item.title, color = if (page == item) accentColor else mutedColor) }
                     }
                 }
             }
@@ -434,11 +443,11 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun InfoCard(title: String, value: String) {
-    Surface(shape = RoundedCornerShape(18.dp), color = PanelColor, modifier = Modifier.fillMaxWidth()) {
+    Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.onSurface, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(18.dp)) {
-            Text(title, color = Cyan, fontWeight = FontWeight.SemiBold)
+            Text(title, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(8.dp))
-            Text(value, color = Color.White)
+            Text(value, color = MaterialTheme.colorScheme.onSurface)
         }
     }
 }

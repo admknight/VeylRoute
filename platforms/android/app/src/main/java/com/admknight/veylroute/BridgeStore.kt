@@ -33,7 +33,7 @@ object BridgeStore {
 
     @Synchronized fun load(context: Context): BridgeSettings {
         val prefs = context.getSharedPreferences(VeylVpnService.PREFS, Context.MODE_PRIVATE)
-        val mode = prefs.getString(MODE, BridgePolicy.DIRECT) ?: BridgePolicy.DIRECT
+        val mode = prefs.getString(MODE, BridgePolicy.AUTO) ?: BridgePolicy.AUTO
         val stored = prefs.getString(PAYLOAD, null)
         val lines = if (stored == null) emptyList() else {
             val bytes = Base64.decode(stored, Base64.NO_WRAP)
