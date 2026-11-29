@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- Foundation UI intentionally has no INTERNET, VPN, or package-install permission. -->
-    <application android:label="VeylRoute" android:allowBackup="false"
+    <application android:label="VeylRoute" android:icon="@drawable/veylroute_mark" android:roundIcon="@drawable/veylroute_mark" android:allowBackup="false"
         android:usesCleartextTraffic="false" android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
