@@ -35,7 +35,7 @@ import java.util.Locale
     }
     val control = when(status.phase) {
         Phase.STARTING -> "Cancel"; Phase.STOPPING -> "Stopping"; Phase.BLOCKED -> "Stop VPN"
-        Phase.TEST_ROUTING -> "Disconnect"; else -> if (BuildConfig.QUALIFIED_RELEASE) "Connect" else "Connect (test)"
+        Phase.TEST_ROUTING -> "Disconnect"; else -> if (BuildConfig.QUALIFIED_RELEASE || BuildConfig.PUBLIC_DISTRIBUTION) "Connect" else "Connect (test)"
     }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
     val powerSize = AdaptiveLayoutPolicy.powerSize(maxWidth.value, windowHeight.value).dp
@@ -102,7 +102,7 @@ import java.util.Locale
         details()
     }
     }
-    if (!BuildConfig.QUALIFIED_RELEASE) Text("Test build only. Do not rely on it for privacy. Tor does not support every kind of network traffic.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+    if (!BuildConfig.QUALIFIED_RELEASE) Text(if (BuildConfig.PUBLIC_DISTRIBUTION) "Device privacy and recovery not independently verified. Do not rely on this app for sensitive activity. Tor does not support every kind of network traffic." else "Test build only. Do not rely on it for privacy. Tor does not support every kind of network traffic.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 @Composable internal fun ActivityLog(events: List<String>, copy: () -> Unit) {

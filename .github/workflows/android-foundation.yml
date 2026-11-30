@@ -1,7 +1,7 @@
-name: Android v1.0 development build (not release-qualified)
+name: Android build, signing and authorized public release
 on:
   push:
-    # develop/android push builds require an explicit owner-authorized commit marker.
+    # Develop/android builds are explicit; [android release] additionally authorizes public publication.
     branches: [main, feature/android-v1.0, develop/android]
     paths:
       - 'platforms/android/**'
@@ -18,11 +18,29 @@ permissions:
   contents: read
 jobs:
   android:
-    if: github.event_name != 'push' || github.ref != 'refs/heads/develop/android' || contains(github.event.head_commit.message, '[android build]')
+    if: github.event_name != 'push' || github.ref != 'refs/heads/develop/android' || (contains(github.event.head_commit.message, '[android build]') || contains(github.event.head_commit.message, '[android release]'))
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      code: ${{ steps.version.outputs.code }}
+      public: ${{ steps.version.outputs.public }}
     steps:
       - uses: actions/checkout@v4
+      - name: Read Android version and release authorization
+        id: version
+        env:
+          PUBLIC_REQUESTED: ${{ github.repository == 'admknight/VeylRoute' && github.ref == 'refs/heads/develop/android' && github.event_name == 'push' && contains(github.event.head_commit.message, '[android release]') }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(sed -n 's/^VERSION_NAME=//p' platforms/android/version.properties)"
+          public_code="$(sed -n 's/^VERSION_CODE=//p' platforms/android/version.properties)"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$public_code" =~ ^[0-9]+$ && "$public_code" -ge 10018 ]]
+          code=$((public_code - 1))
+          if [[ "$PUBLIC_REQUESTED" == true ]]; then code="$public_code"; fi
+          printf 'version=%s\ncode=%s\npublic=%s\n' "$version" "$code" "$PUBLIC_REQUESTED" >> "$GITHUB_OUTPUT"
+          printf 'ANDROID_VERSION=%s\nANDROID_BUILD_CODE=%s\nANDROID_PUBLIC=%s\n' "$version" "$code" "$PUBLIC_REQUESTED" >> "$GITHUB_ENV"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -65,15 +83,15 @@ jobs:
               unzip -Z1 "$apk" | grep -Fx "lib/$abi/libgojni.so"
             done
             python3 -c 'import sys,zipfile,hashlib; z=zipfile.ZipFile(sys.argv[1]); expected={"geoip":(9895356,"268ae8a544cd6175f2a8aa5501bcbe191ec47562"),"geoip6":(16342488,"8771aa3058e386d645113da537a394231e5a191b")}; assert all(len(d:=z.read("assets/tor-geoip/"+n))==s and hashlib.sha1(("blob %d\x00"%s).encode()+d).hexdigest()==h for n,(s,h) in expected.items())' "$apk"
-            cp "$apk" "VeylRoute-Nexus-Android-1.0.0-$flavor-debug.apk"
+            cp "$apk" "VeylRoute-Nexus-Android-${ANDROID_VERSION}-$flavor-debug.apk"
           done
           grep -F 'variant.enable = false' platforms/android/app/build.gradle
-          sha256sum VeylRoute-Nexus-Android-1.0.0-*-debug.apk > SHA256SUMS-Android-dev.txt
+          sha256sum VeylRoute-Nexus-Android-${ANDROID_VERSION}-*-debug.apk > SHA256SUMS-Android-dev.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: VeylRoute-Nexus-Android-1.0.0-development-only
+          name: VeylRoute-Nexus-Android-${{ env.ANDROID_VERSION }}-development-only
           path: |
-            VeylRoute-Nexus-Android-1.0.0-*-debug.apk
+            VeylRoute-Nexus-Android-${{ env.ANDROID_VERSION }}-*-debug.apk
             SHA256SUMS-Android-dev.txt
           if-no-files-found: error
 
@@ -81,7 +99,7 @@ jobs:
         if: github.repository == 'admknight/VeylRoute' && github.ref == 'refs/heads/develop/android' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         working-directory: platforms/android
         # AGP 9 defaults host unit tests to the tested (debug) build type only.
-        run: gradle --no-daemon -Pandroid.onlyEnableUnitTestForTheTestedBuildType=false -PandroidQualificationCandidate=true :app:testGithubReleaseUnitTest :app:assembleGithubRelease
+        run: gradle --no-daemon -Pandroid.onlyEnableUnitTestForTheTestedBuildType=false -PandroidQualificationCandidate=true -PandroidPublicRelease="$ANDROID_PUBLIC" :app:testGithubReleaseUnitTest :app:assembleGithubRelease
       - name: Verify qualification candidate package and manifest
         if: github.repository == 'admknight/VeylRoute' && github.ref == 'refs/heads/develop/android' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         shell: bash
@@ -93,8 +111,8 @@ jobs:
           aapt2="$(find "$sdk/build-tools" -type f -name aapt2 | sort -V | tail -n 1)"
           "$aapt2" dump badging "$apk" > candidate-badging.txt
           grep -F "package: name='com.admknight.veylroute'" candidate-badging.txt
-          grep -F "versionCode='10017'" candidate-badging.txt
-          grep -F "versionName='1.0.0'" candidate-badging.txt
+          grep -F "versionCode='$ANDROID_BUILD_CODE'" candidate-badging.txt
+          grep -F "versionName='$ANDROID_VERSION'" candidate-badging.txt
           grep -Fx "application-label:'VeylRoute Nexus'" candidate-badging.txt
           if grep -q '^application-debuggable' candidate-badging.txt; then echo "::error::Candidate is debuggable"; exit 1; fi
           for abi in arm64-v8a armeabi-v7a x86_64; do
@@ -131,7 +149,7 @@ jobs:
           print('Packaged manifest: isolated private native engine, protected VPN owner, notification permission verified.')
           PY
           mkdir -p unsigned-candidate
-          cp "$apk" unsigned-candidate/VeylRoute-Nexus-Android-1.0.0-qualification-unsigned.apk
+          cp "$apk" unsigned-candidate/VeylRoute-Nexus-Android-${ANDROID_VERSION}-qualification-unsigned.apk
           (cd unsigned-candidate && sha256sum *.apk > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         if: github.repository == 'admknight/VeylRoute' && github.ref == 'refs/heads/develop/android' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
@@ -143,9 +161,13 @@ jobs:
   production-candidate-signing:
     name: Production identity qualification signing
     needs: android
-    if: github.repository == 'admknight/VeylRoute' && github.ref == 'refs/heads/develop/android' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[android build]')))
+    if: github.repository == 'admknight/VeylRoute' && github.ref == 'refs/heads/develop/android' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (contains(github.event.head_commit.message, '[android build]') || contains(github.event.head_commit.message, '[android release]'))))
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:
+      ANDROID_VERSION: ${{ needs.android.outputs.version }}
+      ANDROID_BUILD_CODE: ${{ needs.android.outputs.code }}
+      ANDROID_PUBLIC: ${{ needs.android.outputs.public }}
     environment: android-production-signing
     permissions:
       contents: read
@@ -166,7 +188,7 @@ jobs:
         with:
           name: VeylRoute-Android-unsigned-qualification
           path: unsigned-input
-      - name: Sign non-debuggable candidate and encrypt owner-only bundle
+      - name: Sign and verify non-debuggable Android APK
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -184,23 +206,27 @@ jobs:
           keytool -exportcert -storetype PKCS12 -keystore "$work/production.p12" -alias veylroute-production -storepass:env STORE_PASSWORD -file "$work/production.der"
           expected="$(sha256sum "$work/production.der" | cut -d' ' -f1)"
           [[ "$expected" =~ ^[0-9a-f]{64}$ && "$expected" != "d3ea16a8731235a6d6cce3551f061126e9ca9fbec3251d1d6754ac179e75c3ec" ]] || { echo "::error::Invalid or retired signing certificate."; exit 1; }
+          [[ "$expected" == "163d97dfcad8290710547d8e854c0fec4e976d0c6a538212a03f88720956e424" ]] || { echo "::error::Permanent production certificate does not match the verified release identity."; exit 1; }
           if [[ -n "$OWNER_CERT_SHA256" ]]; then
             pinned="$(printf '%s' "$OWNER_CERT_SHA256" | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')"
             [[ "$pinned" == "$expected" ]] || { echo "::error::Owner-pinned certificate mismatch."; exit 1; }
           fi
           # Use the exact original PKCS12 bytes to derive a separate high-entropy bundle passphrase.
           # Never write this value to a log, output, artifact or environment export.
-          { printf '%s\n' 'VeylRoute-Nexus-qualification-bundle-v1'; cat "$work/production.p12"; } | sha256sum | cut -d' ' -f1 > "$work/bundle.pass"
+          if [[ "$ANDROID_PUBLIC" != true ]]; then
+            { printf '%s\n' 'VeylRoute-Nexus-qualification-bundle-v1'; cat "$work/production.p12"; } | sha256sum | cut -d' ' -f1 > "$work/bundle.pass"
+          fi
           sdk="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
           signer="$(find "$sdk/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           aapt2="$(dirname "$signer")/aapt2"
           test -x "$signer" && test -x "$aapt2"
-          input="unsigned-input/VeylRoute-Nexus-Android-1.0.0-qualification-unsigned.apk"
+          input="unsigned-input/VeylRoute-Nexus-Android-${ANDROID_VERSION}-qualification-unsigned.apk"
           (cd unsigned-input && sha256sum -c SHA256SUMS.txt)
           "$aapt2" dump badging "$input" > "$work/input.txt"
           if grep -q '^application-debuggable' "$work/input.txt"; then exit 1; fi
           mkdir "$work/payload"
-          output="$work/payload/VeylRoute-Nexus-Android-1.0.0-qualification-GitHub.apk"
+          output="$work/payload/VeylRoute-Nexus-Android-${ANDROID_VERSION}-qualification-GitHub.apk"
+          if [[ "$ANDROID_PUBLIC" == true ]]; then output="$work/payload/VeylRoute-Nexus-Android-${ANDROID_VERSION}.apk"; fi
           "$signer" sign --ks "$work/production.p12" --ks-type PKCS12 --ks-key-alias veylroute-production \
             --ks-pass env:STORE_PASSWORD --key-pass env:STORE_PASSWORD --v1-signing-enabled false \
             --v2-signing-enabled true --v3-signing-enabled true --out "$output" "$input"
@@ -230,20 +256,133 @@ jobs:
           "$aapt2" dump badging "$output" > "$work/output.txt"
           before="$(grep '^package:' "$work/input.txt")"
           after="$(grep '^package:' "$work/output.txt")"
-          [[ "$before" == "$after" && "$after" == *"name='com.admknight.veylroute'"* && "$after" == *"versionCode='10017'"* && "$after" == *"versionName='1.0.0'"* ]] || exit 1
+          [[ "$before" == "$after" && "$after" == *"name='com.admknight.veylroute'"* && "$after" == *"versionCode='$ANDROID_BUILD_CODE'"* && "$after" == *"versionName='$ANDROID_VERSION'"* ]] || exit 1
           if grep -q '^application-debuggable' "$work/output.txt"; then exit 1; fi
           grep -Fx "application-label:'VeylRoute Nexus'" "$work/output.txt"
           printf '%s\nSHA-256 certificate: %s\nCommit: %s\n' "$after" "$expected" "$GITHUB_SHA" > "$work/payload/IDENTITY.txt"
-          printf '%s\n' 'Production-signed qualification candidate only. Privacy and restricted-network behavior not qualified. Not a stable release.' > "$work/payload/QUALIFICATION-ONLY.txt"
-          (cd "$work/payload" && sha256sum *.apk > SHA256SUMS.txt)
-          tar -C "$work/payload" -cf "$work/candidate.tar" .
-          mkdir -p encrypted-output
-          gpg --batch --yes --pinentry-mode loopback --passphrase-file "$work/bundle.pass" --symmetric --cipher-algo AES256 --output encrypted-output/VeylRoute-Android-qualification.tar.gpg "$work/candidate.tar"
-          test -s encrypted-output/VeylRoute-Android-qualification.tar.gpg
-          echo "Production signature verified; non-debuggable candidate encrypted. No public release created. Device qualification remains required." >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$ANDROID_PUBLIC" == true ]]; then
+            mkdir -p public-output
+            cp "$output" public-output/
+            (cd public-output && sha256sum *.apk > SHA256SUMS-Android.txt)
+            jq -n --arg version "$ANDROID_VERSION" --argjson code "$ANDROID_BUILD_CODE" --arg signer "$expected" --arg commit "$GITHUB_SHA" '{versionName:$version,versionCode:$code,certificateSha256:$signer,commit:$commit,devicePrivacyVerified:false}' > public-output/ANDROID-IDENTITY.json
+            echo "Verified public APK produced; runtime privacy qualification is outstanding." >> "$GITHUB_STEP_SUMMARY"
+          else
+            printf '%s\n' 'Production-signed qualification candidate only. Privacy and restricted-network behavior not qualified. Not a stable release.' > "$work/payload/QUALIFICATION-ONLY.txt"
+            (cd "$work/payload" && sha256sum *.apk > SHA256SUMS.txt)
+            tar -C "$work/payload" -cf "$work/candidate.tar" .
+            mkdir -p encrypted-output
+            gpg --batch --yes --pinentry-mode loopback --passphrase-file "$work/bundle.pass" --symmetric --cipher-algo AES256 --output encrypted-output/VeylRoute-Android-qualification.tar.gpg "$work/candidate.tar"
+            test -s encrypted-output/VeylRoute-Android-qualification.tar.gpg
+            echo "Production signature verified; non-debuggable candidate encrypted. No public release created. Device qualification remains required." >> "$GITHUB_STEP_SUMMARY"
+          fi
       - uses: actions/upload-artifact@v4
+        if: env.ANDROID_PUBLIC != 'true'
         with:
           name: VeylRoute-Android-encrypted-qualification
           path: encrypted-output/VeylRoute-Android-qualification.tar.gpg
           if-no-files-found: error
           retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: env.ANDROID_PUBLIC == 'true'
+        with:
+          name: VeylRoute-Android-public-signed
+          path: public-output/
+          if-no-files-found: error
+
+  publish-android:
+    name: Publish verified Android release
+    needs: [android, production-candidate-signing]
+    if: github.repository == 'admknight/VeylRoute' && github.ref == 'refs/heads/develop/android' && github.event_name == 'push' && contains(github.event.head_commit.message, '[android release]') && needs.android.outputs.public == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      ANDROID_VERSION: ${{ needs.android.outputs.version }}
+      ANDROID_BUILD_CODE: ${{ needs.android.outputs.code }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: admknight/VeylRoute
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/download-artifact@v4
+        with:
+          name: VeylRoute-Android-public-signed
+          path: public-input
+      - name: Independently verify public package and release identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$ANDROID_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$ANDROID_BUILD_CODE" =~ ^[0-9]+$ && "$ANDROID_BUILD_CODE" -ge 10018 ]]
+          cd public-input
+          apk="VeylRoute-Nexus-Android-${ANDROID_VERSION}.apk"
+          [[ "$(find . -maxdepth 1 -type f | wc -l)" -eq 3 ]]
+          [[ "$(wc -l < SHA256SUMS-Android.txt)" -eq 1 ]]
+          sha256sum -c SHA256SUMS-Android.txt
+          [[ "$(sha256sum "$apk")" == "$(cat SHA256SUMS-Android.txt)" ]]
+          jq -e --arg v "$ANDROID_VERSION" --argjson c "$ANDROID_BUILD_CODE" --arg sha "$GITHUB_SHA" '.versionName==$v and .versionCode==$c and .certificateSha256=="163d97dfcad8290710547d8e854c0fec4e976d0c6a538212a03f88720956e424" and .commit==$sha and .devicePrivacyVerified==false' ANDROID-IDENTITY.json > /dev/null
+          sdk="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
+          signer="$(find "$sdk/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          aapt2="$(dirname "$signer")/aapt2"
+          test -x "$signer" && test -x "$aapt2"
+          "$signer" verify --verbose --print-certs-pem --min-sdk-version 29 "$apk" > "$RUNNER_TEMP/signer.txt"
+          python3 - "$RUNNER_TEMP/signer.txt" <<'PY'
+          import base64, hashlib, pathlib, re, sys
+          report = pathlib.Path(sys.argv[1]).read_text()
+          assert re.findall(r'^Number of signers:\s*(\d+)\s*$', report, re.M) == ['1']
+          blocks = re.findall(r'-----BEGIN CERTIFICATE-----\s*([A-Za-z0-9+/=\s]+?)-----END CERTIFICATE-----', report)
+          assert blocks and report.count('-----BEGIN CERTIFICATE-----') == len(blocks) == report.count('-----END CERTIFICATE-----')
+          assert all(hashlib.sha256(base64.b64decode(re.sub(r'\s+', '', b), validate=True)).hexdigest() == '163d97dfcad8290710547d8e854c0fec4e976d0c6a538212a03f88720956e424' for b in blocks)
+          PY
+          "$aapt2" dump badging "$apk" > "$RUNNER_TEMP/public-badging.txt"
+          grep -F "package: name='com.admknight.veylroute' versionCode='$ANDROID_BUILD_CODE' versionName='$ANDROID_VERSION'" "$RUNNER_TEMP/public-badging.txt"
+          grep -Fx "application-label:'VeylRoute Nexus'" "$RUNNER_TEMP/public-badging.txt"
+          if grep -q '^application-debuggable' "$RUNNER_TEMP/public-badging.txt"; then exit 1; fi
+      - name: Publish versioned release without overwriting previous assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="android-v$ANDROID_VERSION"
+          gh api --paginate --slurp "repos/$GH_REPO/releases?per_page=100" > "$RUNNER_TEMP/releases.json"
+          previous="$(python3 - "$RUNNER_TEMP/releases.json" "$ANDROID_VERSION" <<'PY'
+          import json, re, sys
+          pages = json.load(open(sys.argv[1]))
+          current = tuple(map(int,sys.argv[2].split('.')))
+          versions = []
+          for page in pages:
+              for release in page:
+                  match = re.fullmatch(r'android-v(\d+)\.(\d+)\.(\d+)', release['tag_name'])
+                  if match:
+                      version = tuple(map(int,match.groups()))
+                      if version >= current:
+                          sys.exit('Android version already exists or is not newer; bump version.properties.')
+                      if not release['draft'] and not release['prerelease']:
+                          versions.append((version,release['tag_name']))
+          print(max(versions)[1] if versions else '')
+          PY
+          )"
+          if [[ -n "$previous" ]]; then
+            gh release download "$previous" --pattern ANDROID-IDENTITY.json --dir "$RUNNER_TEMP/previous"
+            previous_code="$(jq -er '.versionCode | numbers' "$RUNNER_TEMP/previous/ANDROID-IDENTITY.json")"
+            [[ "$ANDROID_BUILD_CODE" -ge "$((previous_code + 3))" ]] || { echo "::error::Advance versionCode by at least three for new debug, qualification and public builds."; exit 1; }
+          fi
+          if gh api "repos/$GH_REPO/git/ref/tags/$tag" >/dev/null 2>&1; then
+            echo "::error::Release tag already exists; do not overwrite."; exit 1
+          fi
+          cat > "$RUNNER_TEMP/android-release-notes.md" <<EOF
+          VeylRoute Nexus $ANDROID_VERSION for Android 10 and later (ARM64, ARMv7 and x86-64). Public distribution uses the permanent verified production signer.
+          
+          Download the APK and SHA256SUMS-Android.txt; install through Android's package installer. Keep a backup of settings before replacing a differently signed development build.
+          
+          Automated unit tests, packaging, native dependency checks and production signing passed for this source commit: $GITHUB_SHA. Device connection, DNS/IPv6 containment, restricted-network reachability, recovery, upgrade behavior and complete transitive/native notice verification have not been independently qualified. Do not rely on this app for sensitive activity or assume leak-free protection. See platforms/android/DEVICE-ACCEPTANCE.md and the in-app warnings.
+          
+          This is a public versioned release, not a claim of verified privacy or a Google Play release. Windows and Linux releases are unaffected.
+          EOF
+          gh release create "$tag" "public-input/VeylRoute-Nexus-Android-${ANDROID_VERSION}.apk" public-input/SHA256SUMS-Android.txt public-input/ANDROID-IDENTITY.json --target "$GITHUB_SHA" --title "VeylRoute Nexus Android $ANDROID_VERSION" --notes-file "$RUNNER_TEMP/android-release-notes.md" --latest=false --draft
+          gh release view "$tag" --json isDraft,assets --jq 'select(.isDraft == true) | [.assets[].name] | sort | .[]' > "$RUNNER_TEMP/release-assets.txt"
+          printf '%s\n' ANDROID-IDENTITY.json SHA256SUMS-Android.txt "VeylRoute-Nexus-Android-${ANDROID_VERSION}.apk" | sort > "$RUNNER_TEMP/expected-assets.txt"
+          diff -u "$RUNNER_TEMP/expected-assets.txt" "$RUNNER_TEMP/release-assets.txt"
+          gh release edit "$tag" --draft=false --latest=false
+          gh release view "$tag" --json url,tagName,isDraft,isPrerelease,assets --jq '{url,tagName,isDraft,isPrerelease,assets:[.assets[].name]}'

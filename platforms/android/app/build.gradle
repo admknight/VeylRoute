@@ -3,8 +3,15 @@ plugins {
     id 'org.jetbrains.kotlin.plugin.compose'
 }
 
+def releaseVersion = new Properties()
+rootProject.file('version.properties').withInputStream { releaseVersion.load(it) }
+def publicVersion = releaseVersion.getProperty('VERSION_NAME')
+def publicCode = releaseVersion.getProperty('VERSION_CODE').toInteger()
+if (!(publicVersion ==~ /[0-9]+\.[0-9]+\.[0-9]+/) || publicCode < 10018) throw new GradleException('Invalid Android version')
+def publicDistribution = providers.gradleProperty('androidPublicRelease').orNull == 'true'
 def qualifiedRelease = providers.gradleProperty('qualifiedAndroidRelease').orNull == 'true'
 def qualificationCandidate = providers.gradleProperty('androidQualificationCandidate').orNull == 'true'
+if (publicDistribution && (!qualificationCandidate || qualifiedRelease)) throw new GradleException('Public distribution requires unsigned candidate mode without privacy qualification')
 if (qualificationCandidate && qualifiedRelease) throw new GradleException('Qualification and qualified release modes are mutually exclusive')
 def signingValues = ['VEYLROUTE_KEYSTORE','VEYLROUTE_STORE_PASSWORD','VEYLROUTE_KEY_ALIAS','VEYLROUTE_KEY_PASSWORD'].collectEntries { [(it): System.getenv(it)] }
 if (qualifiedRelease && (signingValues.values().any { !it } || !file(signingValues['VEYLROUTE_KEYSTORE']).isFile())) {
@@ -24,10 +31,11 @@ android {
         minSdk 29
         targetSdk 36
         // Android upgrade ordering is independent of the user-facing version.
-        versionCode qualifiedRelease ? 10018 : (qualificationCandidate ? 10017 : 10016)
-        versionName '1.0.0'
+        versionCode (qualifiedRelease || publicDistribution) ? publicCode : (qualificationCandidate ? publicCode - 1 : publicCode - 2)
+        versionName publicVersion
         buildConfigField 'boolean', 'QUALIFIED_RELEASE', 'false'
         buildConfigField 'boolean', 'QUALIFICATION_CANDIDATE', 'false'
+        buildConfigField 'boolean', 'PUBLIC_DISTRIBUTION', 'false'
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
         ndk { abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64' }
     }
@@ -54,6 +62,7 @@ android {
         release {
             debuggable false
             if (qualificationCandidate) buildConfigField 'boolean', 'QUALIFICATION_CANDIDATE', 'true'
+            if (publicDistribution) buildConfigField 'boolean', 'PUBLIC_DISTRIBUTION', 'true'
             if (qualifiedRelease) {
                 signingConfig signingConfigs.production
                 buildConfigField 'boolean', 'QUALIFIED_RELEASE', 'true'

@@ -423,7 +423,7 @@ class MainActivity : ComponentActivity() {
                             OutlinedButton(onClick = { runCatching { startActivity(Intent(android.provider.Settings.ACTION_VPN_SETTINGS)) } }, modifier = Modifier.fillMaxWidth()) { Text("Android Always-on / lockdown settings") }
                             Text("Android controls Always-on and lockdown. Use system-wide without direct exceptions for lockdown. Crash and process-death behavior still requires qualification.", color = mutedColor)
                             OutlinedButton(onClick = { page = Page.HELP }, modifier = Modifier.fillMaxWidth()) { Text("Setup and troubleshooting") }
-                            InfoCard("Distribution", "Channel: ${BuildConfig.FLAVOR}. " + if (BuildConfig.QUALIFICATION_CANDIDATE) "Non-debuggable qualification candidate; not qualified for privacy." else if (BuildConfig.QUALIFIED_RELEASE) "Qualified release." else "Development build.")
+                            InfoCard("Distribution", "Channel: ${BuildConfig.FLAVOR}. " + if (BuildConfig.PUBLIC_DISTRIBUTION) "Public release; device privacy and recovery not independently verified." else if (BuildConfig.QUALIFICATION_CANDIDATE) "Non-debuggable qualification candidate; not qualified for privacy." else if (BuildConfig.QUALIFIED_RELEASE) "Qualified release." else "Development build.")
                         }
                         Page.UPDATES -> {
                             InfoCard("Installed components", "Tor Android 0.4.9.17.1\nHevSocks5Tunnel 2.19.3\nIPtProxy 5.9.0\nApp ${BuildConfig.VERSION_NAME}\nComponents are packaged with the application.")
@@ -489,7 +489,7 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                             if (!BuildConfig.QUALIFIED_RELEASE) {
-                                Text("Test build", color = mutedColor, style = MaterialTheme.typography.bodySmall)
+                                Text(if (BuildConfig.PUBLIC_DISTRIBUTION) "Public release · device privacy not verified" else "Test build", color = mutedColor, style = MaterialTheme.typography.bodySmall)
                             }
                             if (nexus) NexusDialog { nexus = false }
                             Spacer(Modifier.height(12.dp))
@@ -503,12 +503,12 @@ class MainActivity : ComponentActivity() {
             }
             }
             if (firstRun) AlertDialog(onDismissRequest = { firstRun = false; prefs.edit().putBoolean("setup_guide_seen", true).apply() }, title = { Text("Welcome to VeylRoute Nexus") },
-                text = { Text(if (BuildConfig.QUALIFIED_RELEASE) "Tap Connect to get started. Automatic is recommended for most users. Android will ask you to allow the VPN connection. You can change locations and privacy preferences later." else "Welcome! Tap Connect to try the automatic connection method, or open the setup guide for help. This is a test build; do not rely on it for privacy.") },
+                text = { Text(if (BuildConfig.QUALIFIED_RELEASE) "Tap Connect to get started. Automatic is recommended for most users. Android will ask you to allow the VPN connection. You can change locations and privacy preferences later." else if (BuildConfig.PUBLIC_DISTRIBUTION) "Welcome! Try the automatic connection method or open the setup guide. Device privacy and recovery are not independently verified; do not rely on this app for sensitive activity." else "Welcome! Tap Connect to try the automatic connection method, or open the setup guide for help. This is a test build; do not rely on it for privacy.") },
                 confirmButton = { TextButton(onClick = { firstRun = false; prefs.edit().putBoolean("setup_guide_seen", true).apply(); page = Page.HOME }) { Text("Get started") } },
                 dismissButton = { TextButton(onClick = { firstRun = false; prefs.edit().putBoolean("setup_guide_seen", true).apply(); page = Page.HELP }) { Text("Setup guide") } })
-            if (consentNotice) AlertDialog(onDismissRequest = { consentNotice = false }, title = { Text(if (BuildConfig.QUALIFIED_RELEASE) "Connect to VeylRoute Nexus?" else "Start test connection?") },
-                text = { Text(if (BuildConfig.QUALIFIED_RELEASE) "Android may ask permission to create a VPN connection. Selected routing rules apply; excluded apps and the VeylRoute Nexus engine use normal networking. If the connection fails, routed apps may be unable to access the internet." else "Android may ask you to allow the VPN connection. This is an unqualified test build; do not rely on it for privacy. Routed apps may lose connectivity. Excluded apps and VeylRoute Nexus engine traffic use the normal network. Continue only for controlled testing.") },
-                confirmButton = { TextButton(enabled = cannotConnect == null && !status.active, onClick = { consentNotice = false; connect() }) { Text(if (BuildConfig.QUALIFIED_RELEASE) "Connect" else "Start test") } },
+            if (consentNotice) AlertDialog(onDismissRequest = { consentNotice = false }, title = { Text(if (BuildConfig.QUALIFIED_RELEASE || BuildConfig.PUBLIC_DISTRIBUTION) "Connect to VeylRoute Nexus?" else "Start test connection?") },
+                text = { Text(if (BuildConfig.QUALIFIED_RELEASE) "Android may ask permission to create a VPN connection. Selected routing rules apply; excluded apps and the VeylRoute Nexus engine use normal networking. If the connection fails, routed apps may be unable to access the internet." else if (BuildConfig.PUBLIC_DISTRIBUTION) "Android may request VPN permission. Device privacy, leak containment and recovery have not been independently verified. Do not rely on this app for sensitive activity. Routed apps may lose connectivity; excluded apps and engine traffic use the normal network." else "Android may ask you to allow the VPN connection. This is an unqualified test build; do not rely on it for privacy. Routed apps may lose connectivity. Excluded apps and VeylRoute Nexus engine traffic use the normal network. Continue only for controlled testing.") },
+                confirmButton = { TextButton(enabled = cannotConnect == null && !status.active, onClick = { consentNotice = false; connect() }) { Text(if (BuildConfig.QUALIFIED_RELEASE || BuildConfig.PUBLIC_DISTRIBUTION) "Connect" else "Start test") } },
                 dismissButton = { TextButton(onClick = { consentNotice = false }) { Text("Cancel") } })
             if (stopNotice) AlertDialog(onDismissRequest = { stopNotice = false }, title = { Text("Stop VPN?") },
                 text = { Text("Stopping the VPN can restore direct Internet connectivity.") },
