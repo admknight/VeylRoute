@@ -41,7 +41,7 @@ internal enum class Page(val title: String, val tab: RootTab) {
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text("VeylRoute", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            Text("${BuildConfig.VERSION_NAME}  ·  ${BuildConfig.VERSION_CODE}", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
+            Text("Version ${BuildConfig.VERSION_NAME}", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
         }
 
     }

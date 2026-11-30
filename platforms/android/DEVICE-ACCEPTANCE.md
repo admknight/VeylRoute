@@ -54,3 +54,8 @@ These are target-device acceptance cases, not tests already executed.
 - Verify sampled tunnel bytes during traffic, recovery, counter resets and disconnect, without collecting off-tunnel traffic.
 - Verify privacy tips, seven consecutive taps on About version card, pause reset, offline Nexus interaction and closing without changing VPN state.
 - Run ExperiencePolicyTest and existing native recovery, ABI and manifest checks. These are acceptance requirements, not executed device tests.
+
+
+## Version presentation acceptance
+
+Verify Android package versionName and the header, About and Updates screens show 1.0.0 without an RC suffix or internal build code. Test status remains visible for unqualified builds; seven-tap Nexus unlock remains available on the version card. Confirm candidate/stable upgrade ordering and existing verified-update gates. No public release is implied by a plain version name.

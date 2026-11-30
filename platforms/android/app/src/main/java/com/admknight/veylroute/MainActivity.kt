@@ -426,7 +426,7 @@ class MainActivity : ComponentActivity() {
                             InfoCard("Distribution", "Channel: ${BuildConfig.FLAVOR}. " + if (BuildConfig.QUALIFICATION_CANDIDATE) "Non-debuggable qualification candidate; not qualified for privacy." else if (BuildConfig.QUALIFIED_RELEASE) "Qualified release." else "Development build.")
                         }
                         Page.UPDATES -> {
-                            InfoCard("Installed components", "Tor Android 0.4.9.17.1\nHevSocks5Tunnel 2.19.3\nIPtProxy 5.9.0\nApp ${BuildConfig.VERSION_NAME} · ${BuildConfig.VERSION_CODE}\nComponents are packaged with the application.")
+                            InfoCard("Installed components", "Tor Android 0.4.9.17.1\nHevSocks5Tunnel 2.19.3\nIPtProxy 5.9.0\nApp ${BuildConfig.VERSION_NAME}\nComponents are packaged with the application.")
                             if (BuildConfig.FLAVOR == "github") {
                                 Text("The check uses GitHub directly while disconnected; it never treats Windows or Linux releases as Android updates.", color = mutedColor)
                                 InfoCard("Android release", update.summary)
@@ -484,9 +484,12 @@ class MainActivity : ComponentActivity() {
                                 modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large) {
                                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Text("VeylRoute for Android", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
-                                    Text("Version ${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})")
+                                    Text("Version ${BuildConfig.VERSION_NAME}")
                                     Text("Adam Knight (@admknight)")
                                 }
+                            }
+                            if (!BuildConfig.QUALIFIED_RELEASE) {
+                                Text("Test build", color = mutedColor, style = MaterialTheme.typography.bodySmall)
                             }
                             if (nexus) NexusDialog { nexus = false }
                             Spacer(Modifier.height(12.dp))

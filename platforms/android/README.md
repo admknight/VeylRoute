@@ -94,3 +94,8 @@ The `develop/android` workflow accepts push-triggered compilation only for commi
 ## RC3 native user experience enhancements
 
 Owner-approved additions: adaptive connection/recovery ring respecting system animation settings, optional standard in-app touch feedback, adaptive launcher icon retaining the original color mark and using the existing power symbol as Android 13+ monochrome artwork, local sampled tunnel upload/download counts, offline setup-guide privacy tips, and offline VeylRoute Nexus artwork unlocked with seven timely taps on About's version card. Nexus displays fictional nodes and Adam Knight credits, without reading or changing the connection. Counters remain in memory for one session and may undercount bytes lost between samples or restarts. No extra permissions, dependencies, network calls or production-signing changes. Candidate 1.0.0-rc.3 (10013), debug build 10012; stable reserved at 10014 or higher. Device behavior remains unqualified.
+
+
+## User-facing version policy
+
+Use conventional major.minor.patch versions, beginning with 1.0.0, in the Android package and normal interface. Test status remains a separate disclosure, not a suffix to the version name. Internal version codes must increase across successive installable builds: current debug 10014, qualification 10015, reserved stable 10016 or higher. Debug and qualification APK filenames explicitly identify their status. The public stable tag/asset convention and existing checksum, version-code, signer, consent and qualification gates remain unchanged. This naming change does not qualify or publish the app.
