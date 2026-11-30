@@ -1,4 +1,69 @@
-# VeylRoute Android — direct v1.0.0 development target
+# VeylRoute Nexus — Android 1.0.0
+
+**Public release (November 30, 2026)** · Android 10+ · ARM64, ARMv7, x86-64 · build 10018.
+
+[![Download Android APK](https://img.shields.io/badge/download-Android%20APK%201.0.0-3DDC84.svg)](https://github.com/admknight/VeylRoute/releases/download/android-v1.0.0/VeylRoute-Nexus-Android-1.0.0.apk)
+[![Release workflow](https://img.shields.io/badge/release%20CI-passed-3DDC84.svg)](https://github.com/admknight/VeylRoute/actions/runs/46353801623)
+[![License: MIT](https://img.shields.io/badge/license-MIT-43A7FF.svg)](../../LICENSE)
+
+## Downloads
+
+[Signed APK](https://github.com/admknight/VeylRoute/releases/download/android-v1.0.0/VeylRoute-Nexus-Android-1.0.0.apk) · [Release notes](https://github.com/admknight/VeylRoute/releases/tag/android-v1.0.0) · [SHA-256 checksum](https://github.com/admknight/VeylRoute/releases/download/android-v1.0.0/SHA256SUMS-Android.txt) · [Signing identity](https://github.com/admknight/VeylRoute/releases/download/android-v1.0.0/ANDROID-IDENTITY.json) · [Exact release source](https://github.com/admknight/VeylRoute/tree/android-v1.0.0/platforms/android).
+
+| Item | Value |
+| --- | --- |
+| Application ID | `com.admknight.veylroute` |
+| Version / build | 1.0.0 / 10018 |
+| Minimum Android | 10 (API 29) |
+| Supported ABIs | arm64-v8a, armeabi-v7a, x86_64 |
+| APK size | 130,734,920 bytes |
+| SHA-256 | `b17f08e70aef8985c1619e351532fc97114714ed99e0cc0f24bfaaff04d9599a` |
+| Production certificate SHA-256 | `163d97dfcad8290710547d8e854c0fec4e976d0c6a538212a03f88720956e424` |
+
+The [release workflow](https://github.com/admknight/VeylRoute/actions/runs/46353801623) successfully compiled both debug variants, ran unit tests, built the non-debuggable public package, verified bundled native libraries and manifest, signed with the permanent production key, independently verified the APK certificate and published all three assets. The release is public, not a prerelease. Google Play distribution is separate and has not been published.
+
+> [!IMPORTANT]
+> Public availability and successful CI do not establish privacy or anonymity. Device connectivity, DNS/IPv6 containment, restricted-network reachability, recovery, signed-upgrade behavior and complete transitive/native notice verification remain outstanding. Do not rely on this app for sensitive activity. Tor does not carry arbitrary UDP, excluded apps and engine transport use normal connectivity, and a normal browser is not equivalent to Tor Browser.
+
+## Features
+
+The app implements the native Kotlin/Compose Material 3 interface and original VeylRoute identity, Tor Android 0.4.9.17.1, HevSocks5Tunnel 2.19.3 and IPtProxy 5.9.0. The implementation includes:
+
+- Home, Locations, Privacy and Settings navigation; light, dark and Material You appearance, About, Quick Settings tile and session notification.
+- System-wide or selected-app routing; explicit app bypass; fixed, pooled or random selected-country exits.
+- Automatic bridge selection, private obfs4 and WebTunnel, and bundled public Snowflake configuration; no silent fallback to direct Tor when bridge mode fails.
+- Circuit changes, optional circuit scheduling, Tor exit checks, disconnected relay availability checks, diagnostic logs and bounded native-engine recovery.
+- Mapped DNS or optional Tor-routed DoH; mapped-DNS exact-host HTTPS exceptions with explicit limitations; encrypted private bridge storage, connection profiles and portable settings.
+- GitHub APK update verification using exact Android release tags, checksums, version ordering, matching signer and explicit Android installation consent. Google Play flavor uses its own distribution channel.
+
+These are implemented features, not independent runtime qualification claims. See [feature baseline](V1-FEATURE-BASELINE.md) and [device acceptance](DEVICE-ACCEPTANCE.md).
+
+## Installation and first run
+
+1. Download the APK and verify its SHA-256 against the published checksum.
+2. Open the APK using Android's package installer. Allow installation from the selected source if prompted. If replacing an older, differently signed build, back up settings before uninstalling it.
+3. Open VeylRoute Nexus, review the first-run guide and select the connection method. Android will request VPN permission.
+4. Review routing and bypass settings, connect, then inspect connection status and diagnostics. Stop explicitly to disconnect; do not infer anonymity from a connected indicator.
+5. Use Settings → Versions & updates for verified GitHub updates while disconnected.
+
+## Build and automated releases
+
+The active Android source is on [develop/android](https://github.com/admknight/VeylRoute/tree/develop/android). Build with JDK 17, SDK 37.2 and Gradle 9.6.1.
+
+```sh
+python3 platforms/android/tools/fetch_engines.py
+cd platforms/android
+gradle :app:testGithubDebugUnitTest :app:testPlayDebugUnitTest :app:assembleGithubDebug :app:assemblePlayDebug
+```
+
+Owner-authorized `[android release]` pushes on `develop/android` automatically compile, sign, verify and publish an Android release. Change `version.properties` to a higher semantic version and advance the version code by at least three for the next debug/qualification/public sequence. Routine `[android build]` pushes retain the encrypted qualification path. Existing release tags/assets cannot be overwritten. See [signing and migration](SIGNING.md) for the two-secret workflow and production certificate checks.
+
+Original project code is MIT-licensed; native dependencies retain their own licenses. See [available bundled notices](licenses/) and the historical dependency evidence below. Maintained by [Adam Knight (@admknight)](https://github.com/admknight).
+
+<details>
+<summary>Historical development checkpoints and dependency evidence (not current release instructions)</summary>
+
+## Historical development target
 
 **Public distribution is authorized; independent device privacy qualification remains outstanding.** The existing Android 0.1 foundation is the baseline. No intermediate public version is planned. Windows and Linux remain locked.
 
@@ -109,3 +174,5 @@ Android display branding is VeylRoute Nexus; package, logo, public identity and 
 ## Current public distribution policy (supersedes historical publication holds)
 
 Owner authorizes immediate public Android distribution and automatic publication for intended releases. Push a commit on `develop/android` with `[android release]` to run the complete build, signing, independent signature verification and GitHub publication pipeline. Routine `[android build]` pushes retain the encrypted qualification artifact. Update `platforms/android/version.properties` before each new release; use a higher semantic version and version code (advance code by at least three for the next debug, qualification and public builds). Public 1.0.0 uses code 10018. Public release uses the permanent production signer SHA-256 `163d97dfcad8290710547d8e854c0fec4e976d0c6a538212a03f88720956e424`; two existing signing secrets are unchanged. Existing releases and tags must not be overwritten; Android does not replace the Windows latest-release designation. No manual dispatch or additional approval is required by the workflow. Independent device/privacy, upgrade and native/transitive notice qualification remain outstanding until verified; public availability does not establish those claims. In-app and release-note warnings remain explicit. No unrelated desktop or Play publishing changes.
+
+</details>
