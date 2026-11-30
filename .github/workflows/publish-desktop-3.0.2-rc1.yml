@@ -1,0 +1,71 @@
+name: Publish Windows 3.0.2 RC1 and Linux 0.2.1 experimental
+
+# One-time publication of packages already built and qualified by CI on main at
+# SOURCE_SHA. Pinned to the exact runs and SHA-256 digests; never rebuilds, never
+# overwrites an existing tag, and never changes the stable Windows "latest" release.
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/publish-desktop-3.0.2-rc1.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish:
+    if: github.repository_id == 1463968322
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SOURCE_SHA: '89061a082e8459448d66384fba8f05604dd549fb'
+      WINDOWS_RUN: '46479097545'
+      LINUX_RUN: '46479097584'
+    steps:
+      - name: Checkout release notes
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Require successful qualification runs for the pinned commit
+        shell: bash
+        run: |
+          set -euo pipefail
+          for run in "$WINDOWS_RUN" "$LINUX_RUN"; do
+            test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq .head_sha)" = "$SOURCE_SHA"
+            test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq .conclusion)" = "success"
+          done
+          test -f docs/RELEASE-v3.0.2-rc1.md
+          test -f docs/RELEASE-linux-v0.2.1.md
+      - name: Fetch packages and verify pinned digests
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh run download "$WINDOWS_RUN" --repo "$GITHUB_REPOSITORY" -n VeylRoute-Windows-v3.0.2-H6-unsigned -D win
+          gh run download "$LINUX_RUN" --repo "$GITHUB_REPOSITORY" -n VeylRoute-Linux-0.2.1-Experimental-unsigned -D linux
+          (cd win && sha256sum --check SHA256SUMS.txt)
+          (cd linux && sha256sum --check SHA256SUMS-Linux.txt)
+          echo '83765325c53d45f3354e7b98bbf54b2b67ade10ef6c586c0a4eff0575bbb31ee  win/VeylRoute-Windows-v3.0.2-Portable.zip' | sha256sum -c -
+          echo 'b3215da699d9afd7c680ebd5f678af2925e39e07ccf1cb9ec38a543f26696b5c  win/VeylRoute-Windows-v3.0.2-Setup.exe' | sha256sum -c -
+          echo 'a3235a5a47f3ab23f20a143486ca727cdf817a84467b6ddf4f6f5302a36a6b8a  linux/VeylRoute-Linux-0.2.1-Portable.tar.gz' | sha256sum -c -
+          echo 'e85d8056d71d18fe0ec5af1ce154e9c97e2445849c13c02b0843d83cbd12a482  linux/VeylRoute-Linux-0.2.1-Preview.deb' | sha256sum -c -
+          unzip -Z1 win/VeylRoute-Windows-v3.0.2-Portable.zip | grep -q '/_internal/TorTunnel.KillSwitch.ps1$'
+          unzip -p win/VeylRoute-Windows-v3.0.2-Portable.zip '*/docs/APP-VERSION.txt' | grep -q '^3.0.2'
+      - name: Publish prereleases (never latest, never overwrite)
+        shell: bash
+        run: |
+          set -euo pipefail
+          publish() {
+            local tag="$1" title="$2" notes="$3"; shift 3
+            if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+              echo "Existing $tag found: preserving published assets."; return 0
+            fi
+            gh release create "$tag" "$@" --repo "$GITHUB_REPOSITORY" --target "$SOURCE_SHA" \
+              --title "$title" --notes-file "$notes" --prerelease --latest=false
+            test "$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isPrerelease --jq .isPrerelease)" = "true"
+          }
+          publish v3.0.2-rc1 'VeylRoute Nexus for Windows 3.0.2 RC1 - kill switch' docs/RELEASE-v3.0.2-rc1.md \
+            win/VeylRoute-Windows-v3.0.2-Portable.zip win/VeylRoute-Windows-v3.0.2-Setup.exe win/SHA256SUMS.txt
+          publish linux-v0.2.1-experimental 'VeylRoute Nexus for Linux 0.2.1 (experimental)' docs/RELEASE-linux-v0.2.1.md \
+            linux/VeylRoute-Linux-0.2.1-Portable.tar.gz linux/VeylRoute-Linux-0.2.1-Preview.deb linux/SHA256SUMS-Linux.txt
+          test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" = "v3.0.1"
