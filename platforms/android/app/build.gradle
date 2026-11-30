@@ -13,6 +13,8 @@ def qualifiedRelease = providers.gradleProperty('qualifiedAndroidRelease').orNul
 def qualificationCandidate = providers.gradleProperty('androidQualificationCandidate').orNull == 'true'
 if (publicDistribution && (!qualificationCandidate || qualifiedRelease)) throw new GradleException('Public distribution requires unsigned candidate mode without privacy qualification')
 if (qualificationCandidate && qualifiedRelease) throw new GradleException('Qualification and qualified release modes are mutually exclusive')
+// Calculate before entering the Android DSL: a parenthesized command expression can call the setter before the ternary is evaluated.
+final int resolvedVersionCode = (qualifiedRelease || publicDistribution) ? publicCode : (qualificationCandidate ? publicCode - 1 : publicCode - 2)
 def signingValues = ['VEYLROUTE_KEYSTORE','VEYLROUTE_STORE_PASSWORD','VEYLROUTE_KEY_ALIAS','VEYLROUTE_KEY_PASSWORD'].collectEntries { [(it): System.getenv(it)] }
 if (qualifiedRelease && (signingValues.values().any { !it } || !file(signingValues['VEYLROUTE_KEYSTORE']).isFile())) {
     throw new GradleException('Qualified Android signing configuration is unavailable')
@@ -31,8 +33,8 @@ android {
         minSdk 29
         targetSdk 36
         // Android upgrade ordering is independent of the user-facing version.
-        versionCode (qualifiedRelease || publicDistribution) ? publicCode : (qualificationCandidate ? publicCode - 1 : publicCode - 2)
-        versionName publicVersion
+        versionCode = resolvedVersionCode
+        versionName = publicVersion
         buildConfigField 'boolean', 'QUALIFIED_RELEASE', 'false'
         buildConfigField 'boolean', 'QUALIFICATION_CANDIDATE', 'false'
         buildConfigField 'boolean', 'PUBLIC_DISTRIBUTION', 'false'
