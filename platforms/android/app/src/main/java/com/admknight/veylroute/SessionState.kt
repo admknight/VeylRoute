@@ -39,13 +39,18 @@ object SessionState {
         exitIp.value = "Not checked"; beforeCircuit.value = "Not checked"
         probe.value = "Routing interrupted; exit must be checked again."
     } }
-    fun markCircuit() { handler.post { beforeCircuit.value = exitIp.value } }
-    fun probeMessage(message: String) { handler.post { probe.value = message } }
+    fun markCircuit() { handler.post {
+        beforeCircuit.value = if (exitIp.value in setOf("Not checked","Not confirmed")) "Not checked" else exitIp.value
+        exitIp.value = "Not checked"
+        probe.value = "New circuit requested; exit verification pending."
+    } }
+    fun probeMessage(message: String) { handler.post {
+        exitIp.value = "Not checked"
+        probe.value = message
+    } }
     fun probeResult(result: ExitResult, afterCircuit: Boolean) { handler.post {
-        exitIp.value = result.ip
-        probe.value = (if (result.isTor) "Tor check reports Tor exit." else "Tor check did not recognize this exit.") +
-            (if (afterCircuit && beforeCircuit.value != "Not checked") " Previous IP: ${beforeCircuit.value}; current IP: ${result.ip}." else "") +
-            " This checks the SOCKS path only, not device DNS or VPN leakage."
+        exitIp.value = ExitProbeDisplay.ip(result)
+        probe.value = ExitProbeDisplay.summary(result, afterCircuit, beforeCircuit.value)
     } }
     fun publish(next: SessionStatus) {
         handler.post {

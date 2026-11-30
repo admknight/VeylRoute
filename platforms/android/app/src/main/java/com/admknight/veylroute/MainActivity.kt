@@ -193,9 +193,18 @@ class MainActivity : ComponentActivity() {
                         }
                         Page.EXITS -> {
                             val selected = remember(exits) { runCatching { RoutingPolicy.countries(exits) }.getOrDefault(emptySet()) }
+                            val countryNames = remember(countries) { countries.toMap() }
+                            fun changeCountry(code: String, checked: Boolean) {
+                                if (status.active || code !in countryNames || (checked && availability?.count(code, availabilityClock) == 0)) return
+                                val current = runCatching { RoutingPolicy.countries(exits) }.getOrDefault(emptySet())
+                                exits = (if (checked) current + code else current - code).sorted().joinToString(",")
+                                saved = false
+                                exitError = null
+                            }
                             Text("Choose one or more exit countries. Automatic uses Tor's normal exit selection. Changes apply on the next connection.", color = mutedColor)
                             if (status.active) Text("Stop VPN before changing routing settings.", color = accentColor)
-                            InfoCard("Selected exits", if (selected.isEmpty()) "Automatic" else selected.sorted().joinToString(", ") { code -> countries.firstOrNull { it.first == code }?.second ?: code })
+                            InfoCard("Selected exits", if (selected.isEmpty()) "Automatic" else selected.sorted().joinToString(", ") { code -> countryNames[code] ?: code })
+                            ExitWorldMap(countryNames, selected, availability?.takeIf { it.fresh(availabilityClock) }?.counts, status.active, ::changeCountry)
                             Row(Modifier.fillMaxWidth().heightIn(min=48.dp).toggleable(value=randomExit, enabled=!status.active, role=Role.Checkbox, onValueChange={ randomExit=it; saved=false }),verticalAlignment=Alignment.CenterVertically) {
                                 Checkbox(checked=randomExit, enabled=!status.active, onCheckedChange=null)
                                 Text("Choose one random country from the pool per connection", modifier=Modifier.weight(1f))
@@ -229,11 +238,7 @@ class MainActivity : ComponentActivity() {
                             LazyColumn(Modifier.fillMaxWidth().height(listHeight)) {
                                 items(filtered, key = { it.first }) { (code, name) ->
                                     val enabled = !status.active && (code in selected || availability?.count(code, availabilityClock) != 0)
-                                    Row(Modifier.fillMaxWidth().heightIn(min=48.dp).toggleable(value=code in selected,enabled=enabled,role=Role.Checkbox,onValueChange={ checked ->
-                                        exits = (if (checked) selected + code else selected - code).sorted().joinToString(",")
-                                        saved = false
-                                        exitError = null
-                                    }), verticalAlignment = Alignment.CenterVertically) {
+                                    Row(Modifier.fillMaxWidth().heightIn(min=48.dp).toggleable(value=code in selected,enabled=enabled,role=Role.Checkbox,onValueChange={ checked -> changeCountry(code,checked) }), verticalAlignment = Alignment.CenterVertically) {
                                         Checkbox(checked=code in selected,enabled=enabled,onCheckedChange=null)
                                         Column(Modifier.weight(1f)) {
                                             Text("$name ($code)")

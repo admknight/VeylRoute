@@ -422,9 +422,11 @@ class VeylVpnService : VpnService() {
                 autoProbePending = true
                 trafficCounter.beginTunnel()
                 lastTrafficSample = 0L
+                // Publish readiness only on a forwarding transition. A periodic poll must
+                // not replace a completed (or failed) exit probe, or generate repeated logs.
+                publish(Phase.TEST_ROUTING, "Tor circuit and tunnel worker reported ready. Traffic and leak tests are unverified.", 100)
             }
             everForwarded = true
-            publish(Phase.TEST_ROUTING, "Tor circuit and tunnel worker reported ready. Traffic and leak tests are unverified.", 100)
             val sampleNow = android.os.SystemClock.elapsedRealtime()
             if (sampleNow - lastTrafficSample >= 5_000L) {
                 lastTrafficSample = sampleNow
@@ -474,7 +476,8 @@ class VeylVpnService : VpnService() {
         } catch (_: EngineFault) {
             recoverNative("New Circuit control failed")
         } catch (_: Exception) {
-            publish(Phase.BLOCKED, "New Circuit request failed. Checking engine status.")
+            // Rejected NEWNYM alone does not stop an already-running tunnel.
+            publish(Phase.TEST_ROUTING, "New circuit request could not be confirmed. Existing streams may continue; see diagnostics.", 100)
         }
     }
 
@@ -483,7 +486,10 @@ class VeylVpnService : VpnService() {
         val sourceEngine = engine ?: return
         if (!forwarding || stopping.get() || startupFailure != null || sourceEngine.faulted || !probeBusy.compareAndSet(false, true)) return
         val generation = forwardingGeneration
+        torExitConfirmed = false
+        confirmedExitIp = null
         SessionState.probeMessage("Checking Tor exit through local SOCKS only…")
+        publish(Phase.TEST_ROUTING, "Tor SOCKS exit verification in progress. Device traffic remains unverified.", 100)
         try {
             probes.execute {
                 val outcome = runCatching { TorProbe.check(port) }
@@ -518,7 +524,11 @@ class VeylVpnService : VpnService() {
                     }
                 } catch (_: java.util.concurrent.RejectedExecutionException) { probeBusy.set(false) }
             }
-        } catch (_: java.util.concurrent.RejectedExecutionException) { probeBusy.set(false) }
+        } catch (_: java.util.concurrent.RejectedExecutionException) {
+            probeBusy.set(false)
+            SessionState.probeMessage("Tor exit check could not start.")
+            publish(Phase.TEST_ROUTING, "Tor exit check could not start; verification unavailable.", 100)
+        }
     }
 
     private fun clearLocalForwarding() = synchronized(nativeLock) {

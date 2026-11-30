@@ -1,10 +1,15 @@
 package com.admknight.veylroute
 
+import android.graphics.Bitmap
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.*
+import androidx.test.platform.app.InstrumentationRegistry
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import org.junit.Rule
 import org.junit.Test
 
+@OptIn(ExperimentalTestApi::class)
 class ScreenNavigationTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
     @Test fun allRoutesOpenAndReturnToOrigin() {
@@ -21,6 +26,20 @@ class ScreenNavigationTest {
         compose.onNodeWithTag("home_power").assertExists()
         tab("LOCATIONS")
         compose.onNodeWithText("Search countries or codes").assertExists()
+        compose.waitUntil(15_000) { compose.onAllNodesWithTag("exit_world_map").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("exit_world_map").performScrollTo().assertIsDisplayed().performTouchInput {
+            // Continental US at lon -100 / lat 40, in the initial world viewport.
+            click(Offset(width*80f/360f,height*50f/180f))
+        }
+        compose.onNodeWithTag("map_country").assertTextContains("(US)",substring=true)
+        compose.onNodeWithTag("map_selection").performScrollTo().assertIsEnabled().performClick()
+        compose.onNodeWithTag("map_selection").assertTextContains("Remove",substring=true)
+        compose.onNodeWithTag("exit_world_map").performScrollTo().assertIsDisplayed()
+        val bitmap=compose.onRoot().captureToImage().asAndroidBitmap()
+        val directory=InstrumentationRegistry.getInstrumentation().targetContext.filesDir
+        java.io.File(directory,"locations-map.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG,100,it) }
+        compose.onNodeWithTag("map_selection").performScrollTo().performClick()
+        compose.onNodeWithTag("map_selection").assertTextContains("Select",substring=true)
         tab("PRIVACY")
         link("App routing")
         compose.onNodeWithText("Routing mode").assertExists()

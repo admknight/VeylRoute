@@ -38,3 +38,13 @@ internal class NexusUnlock(private val maxGapMillis: Long = 1800L) {
         return true
     }
 }
+
+/** A failed or non-Tor check never presents an unverified IP as a confirmed Tor exit. */
+internal object ExitProbeDisplay {
+    fun ip(result: ExitResult): String = if (result.isTor) result.ip else "Not confirmed"
+    fun summary(result: ExitResult, afterCircuit: Boolean, previous: String): String =
+        (if (result.isTor) "Tor check reports Tor exit." else "Tor check did not recognize this exit.") +
+            (if (result.isTor && afterCircuit && previous !in setOf("Not checked","Not confirmed"))
+                " Previous IP: $previous; current IP: ${result.ip}." else "") +
+            " This checks the SOCKS path only, not device DNS or VPN leakage."
+}

@@ -140,7 +140,7 @@ for name in ('DashboardRenderingTest','ScreenNavigationTest'):
     assert 'INSTRUMENTATION_STATUS: class=com.admknight.veylroute.'+name in log, name
 print('Both required Android UI regression tests passed.')
 PY
-for f in dashboard-connected.png dashboard-details.png; do
+for f in dashboard-connected.png dashboard-details.png locations-map.png; do
   adb exec-out run-as com.admknight.veylroute cat "files/$f" > "$evidence/$f"
   python3 -c 'import sys; from pathlib import Path; p=Path(sys.argv[1]); assert p.read_bytes().startswith(b"\x89PNG\r\n\x1a\n") and p.stat().st_size > 1000' "$evidence/$f"
 done

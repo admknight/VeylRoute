@@ -82,7 +82,7 @@ import java.util.Locale
     SettingsLink("Routing",routing) { navigate(Page.APPS) }
     ElevatedCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
-            Text("Exit IP", style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Tor SOCKS exit IP", style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.onSurfaceVariant)
             Text(if(status.active) SessionState.exitIp.value else "Not connected",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
             Text(SessionState.probe.value,style=MaterialTheme.typography.bodySmall)
             OutlinedButton(onClick=newCircuit,enabled=status.phase==Phase.TEST_ROUTING,modifier=Modifier.fillMaxWidth()) { Text("Request new circuit") }
