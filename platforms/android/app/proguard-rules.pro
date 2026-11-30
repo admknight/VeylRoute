@@ -10,3 +10,4 @@
     native <methods>;
 }
 -keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
+-keep class com.google.zxing.** { *; }

@@ -24,6 +24,11 @@ ARTIFACTS = (
     ("IPtProxy-5.9.0.aar",
      "https://repo1.maven.org/maven2/com/netzarchitekten/IPtProxy/5.9.0/IPtProxy-5.9.0.aar",
      "cf2e33983d80f3d731c1257540f9ca4a70b841781ac41adc6cbf500f2362c1a3"),
+    # ZXing core (Apache-2.0), only for decoding bridge QR codes from a picked image.
+    # Maven Central SHA-1 ca1349214a356cd7958651b2d5a0e1f3811a9c4b cross-checked.
+    ("zxing-core-3.5.3.jar",
+     "https://repo1.maven.org/maven2/com/google/zxing/core/3.5.3/core-3.5.3.jar",
+     "8d8064c1636fdaef7189dd9055c7d59950a8940a12f2293956446ec3c109fd82"),
 )
 
 def digest(path):

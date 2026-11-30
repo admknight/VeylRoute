@@ -45,6 +45,9 @@ import java.util.Locale
 class MainActivity : ComponentActivity() {
     private val prefs by lazy { getSharedPreferences(VeylVpnService.PREFS, MODE_PRIVATE) }
     private val tileAction = mutableStateOf<String?>(null)
+    private val qrImage = mutableStateOf<Uri?>(null)
+    // System photo picker: no camera or storage permission; only the chosen image is shared.
+    private val qrPicker = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> if (uri != null) qrImage.value = uri }
     private fun receiveTileAction(intent: Intent?) {
         val action = intent?.action
         if (action == QuickConnectTile.ACTION_CONNECT || action == QuickConnectTile.ACTION_STOP) {
@@ -235,6 +238,21 @@ class MainActivity : ComponentActivity() {
                 } finally { checkingUpdate = false; checking = false }
             }
         }
+        val pickedQr by qrImage
+        LaunchedEffect(pickedQr) {
+            val uri = pickedQr ?: return@LaunchedEffect
+            qrImage.value = null
+            if (status.active || checking) return@LaunchedEffect
+            checking = true
+            bridgeMessage = try {
+                val lines = withContext(Dispatchers.Default) { BridgeQr.extract(BridgeQr.decode(this@MainActivity, uri)) }
+                bridgeText = lines.joinToString("\n"); bridgeDirty = true
+                if (bridgeMode == BridgePolicy.DIRECT || bridgeMode == BridgePolicy.SNOWFLAKE) bridgeMode = BridgePolicy.AUTO
+                "Read ${lines.size} bridge(s) from the QR code. Tap Save to use them."
+            } catch (e: IllegalArgumentException) { e.message ?: "No valid bridge in this QR code." }
+            catch (_: Exception) { "Couldn\u2019t read a QR code from that image." }
+            finally { checking = false }
+        }
         val fromTile by tileAction
         LaunchedEffect(fromTile) {
             when(fromTile) {
@@ -251,6 +269,9 @@ class MainActivity : ComponentActivity() {
         MaterialTheme(colorScheme = scheme, shapes = VeylShapes) {
             Surface(modifier = Modifier.fillMaxSize(), color = scheme.background, contentColor = scheme.onBackground) {
             Column(Modifier.fillMaxSize().background(scheme.background).safeDrawingPadding().imePadding()) {
+                if (firstRun) OnboardingScreen(openVpnSettings = { runCatching { startActivity(Intent(android.provider.Settings.ACTION_VPN_SETTINGS)) } }) {
+                    firstRun = false; prefs.edit().putBoolean("setup_guide_seen", true).apply(); navigate(Page.HOME, true)
+                } else
                 AdaptiveShell(page, { navigate(it, true) }, if (backStack.isNotEmpty() || page != page.parent()) ({ back() }) else null) { listHeight, windowHeight ->
                     if (page != Page.HOME && backStack.isEmpty() && page == page.parent()) Text(page.title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                     when (page) {
@@ -448,6 +469,29 @@ class MainActivity : ComponentActivity() {
                                     Text(label,modifier=Modifier.weight(1f))
                                 }
                             }
+                            Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.primaryContainer) {
+                                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text("Can\u2019t connect? Get fresh bridges", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                                    Text("Asks the Tor Project which method works best on your network and downloads bridges for it. This one request goes directly (not through Tor), so your network can see you contacted the Tor Project.",
+                                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                                    Button(enabled = !status.active && !checking, onClick = {
+                                        checking = true; bridgeMessage = "Asking the Tor Project for bridges\u2026"
+                                        scope.launch {
+                                            try {
+                                                val result = withContext(Dispatchers.IO) { ControlChecks.fetchBridges(this@MainActivity, null) }
+                                                if (result.lines.isEmpty()) {
+                                                    bridgeMode = BridgePolicy.AUTO; bridgeDirty = true
+                                                    bridgeMessage = if ("snowflake" in result.recommended) "Snowflake is recommended for your network. Automatic is selected; tap Save." else "No extra bridges were offered. Automatic is selected; tap Save."
+                                                } else {
+                                                    bridgeText = result.lines.joinToString("\n"); bridgeMode = BridgeAssist.mode(result); bridgeDirty = true
+                                                    bridgeMessage = "Got ${result.lines.size} bridge(s). Tap Save, then connect."
+                                                }
+                                            } catch (_: Exception) { bridgeMessage = "Couldn\u2019t reach the bridge service. Try Snowflake, or get bridges from the links below." }
+                                            finally { checking = false }
+                                        }
+                                    }, modifier = Modifier.fillMaxWidth()) { Text("Get bridges automatically") }
+                                }
+                            }
                             Text("Paste complete obfs4 or WebTunnel lines, one per line. Snowflake uses built-in public configuration. Automatic mode tries available bridge methods in order, never direct Tor. Saved private lines are encrypted with Android Keystore.", color = mutedColor)
                             OutlinedTextField(value = bridgeText, onValueChange = { bridgeText = it.take(32768); bridgeDirty = true; bridgeMessage = "" },
                                 label = { Text("Private bridge lines") }, enabled = !status.active, minLines = 5, maxLines = 8, modifier = Modifier.fillMaxWidth())
@@ -466,6 +510,9 @@ class MainActivity : ComponentActivity() {
                                     } catch (e: IllegalArgumentException) { e.message ?: "Invalid bridge format." }
                                 }) { Text("Validate") }
                                 TextButton(enabled = !status.active, onClick = { bridgeText = ""; bridgeDirty = true; bridgeMessage = "Save to apply the cleared list." }) { Text("Clear") }
+                                TextButton(enabled = !status.active && !checking, onClick = {
+                                    qrPicker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                }) { Text("Import QR image") }
                             }
                             Button(enabled = !status.active, onClick = {
                                 bridgeMessage = try {
@@ -664,10 +711,6 @@ class MainActivity : ComponentActivity() {
 
             }
             }
-            if (firstRun) AlertDialog(onDismissRequest = { firstRun = false; prefs.edit().putBoolean("setup_guide_seen", true).apply() }, title = { Text("Welcome to VeylRoute Nexus") },
-                text = { DialogBody(if (BuildConfig.QUALIFIED_RELEASE) "Tap Connect to get started. Automatic is recommended for most users. Android will ask you to allow the VPN connection. You can change locations and privacy preferences later." else if (BuildConfig.PUBLIC_DISTRIBUTION) "Welcome! Try the automatic connection method or open the setup guide. Device privacy and recovery are not independently verified; do not rely on this app for sensitive activity." else "Welcome! Tap Connect to try the automatic connection method, or open the setup guide for help. This is a test build; do not rely on it for privacy.") },
-                confirmButton = { TextButton(onClick = { firstRun = false; prefs.edit().putBoolean("setup_guide_seen", true).apply(); navigate(Page.HOME, true) }) { Text("Get started") } },
-                dismissButton = { TextButton(onClick = { firstRun = false; prefs.edit().putBoolean("setup_guide_seen", true).apply(); navigate(Page.HELP) }) { Text("Setup guide") } })
             if (updatePrompt && !status.active && update.asset != null) AlertDialog(
                 onDismissRequest={updatePrompt=false},
                 title={Text("VeylRoute Nexus update available")},

@@ -66,6 +66,7 @@ import java.util.Locale
         Text(label, color = stateColor, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge, letterSpacing = 1.4.sp)
         Text(headline, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
         Text(subline, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyMedium)
+        if (status.phase == Phase.STARTING) ConnectionTimeline(SessionState.bootstrapStep.value, stateColor)
         Spacer(Modifier.height(14.dp))
         val recovering = status.phase == Phase.BLOCKED &&
             (status.detail.contains("Retiring old engine") || status.detail.startsWith("Engine stopped. Preparing safe reconnection"))
@@ -115,6 +116,9 @@ import java.util.Locale
                 }
             }
         }
+        if (status.phase == Phase.ERROR || (status.phase == Phase.BLOCKED && !status.active)) {
+            FilledTonalButton(onClick = { navigate(Page.BRIDGES) }, modifier = Modifier.fillMaxWidth()) { Text("Can\u2019t connect? Get fresh bridges") }
+        }
         TextButton(onClick = { navigate(Page.BRIDGES) }, modifier = Modifier.fillMaxWidth()) {
             Text(if (status.active) SessionState.sessionTransports.value else method, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
@@ -137,6 +141,23 @@ import java.util.Locale
     }
     if (!BuildConfig.QUALIFIED_RELEASE) Text(if (BuildConfig.PUBLIC_DISTRIBUTION) "Privacy not independently verified on devices. Tor doesn\u2019t carry every kind of traffic." else "Test build only. Do not rely on it for privacy.",
         style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+}
+
+/** Three-step progress shown while connecting, so a slow bootstrap never looks frozen. */
+@Composable internal fun ConnectionTimeline(current: BootstrapTimeline.Step?, color: Color) {
+    val steps = BootstrapTimeline.Step.entries
+    val index = current?.ordinal ?: steps.size
+    Column(Modifier.padding(top = 6.dp).testTag("home_timeline"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        steps.forEachIndexed { i, step ->
+            val done = i < index; val now = i == index
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(Modifier.size(10.dp).background(if (done || now) color else MaterialTheme.colorScheme.outlineVariant, CircleShape))
+                Text((if (done) "\u2713 " else "") + step.label, style = MaterialTheme.typography.bodySmall,
+                    fontWeight = if (now) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (now) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
 }
 
 @Composable internal fun ActivityLog(events: List<String>, copy: () -> Unit) {

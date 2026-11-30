@@ -24,6 +24,9 @@ object SessionState {
     /** Android Always-on VPN and lockdown as last reported by the running service (null = unknown). */
     val alwaysOn = mutableStateOf<Boolean?>(null)
     val lockdown = mutableStateOf<Boolean?>(null)
+    /** Current connection step for the Home timeline (null = done or not connecting). */
+    val bootstrapStep = mutableStateOf<BootstrapTimeline.Step?>(null)
+    fun bootstrap(step: BootstrapTimeline.Step?) { handler.post { if (bootstrapStep.value != step) bootstrapStep.value = step } }
     fun platformVpn(alwaysOnValue: Boolean, lockdownValue: Boolean) { handler.post { alwaysOn.value = alwaysOnValue; lockdown.value = lockdownValue } }
     internal val traffic = mutableStateOf<SessionTraffic?>(null)
     internal fun trafficSample(value: SessionTraffic) { handler.post { if (status.value.active) traffic.value = value } }
