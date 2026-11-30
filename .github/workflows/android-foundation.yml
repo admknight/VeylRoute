@@ -521,12 +521,17 @@ jobs:
           if gh api "repos/$GH_REPO/git/ref/tags/$tag" >/dev/null 2>&1; then
             echo "::error::Release tag already exists; do not overwrite."; exit 1
           fi
+          case "$ANDROID_VERSION" in
+            1.0.2) release_changes='Interactive offline world map with country selection, zoom and relay-availability indicators. Updated HevSocks5Tunnel to 2.20.0; separated DNS UDP and TCP admission limits and expire unused UDP associations. Improved Tor exit verification and readiness reporting. Redesigned the Android updater with disconnected checks, release notes, architecture selection, download progress, verified cache reuse and one-action download/install. Existing signing and package verification remain mandatory. Arbitrary UDP/QUIC remains unsupported by Tor; browser TCP fallback and physical-device recovery are not independently qualified.' ;;
+            1.0.1) release_changes='Corrected compact Home layout overlap and scrolling, improved navigation, cards, selection controls and dialogs, compressed native libraries and enabled guarded code/resource shrinking.' ;;
+            *) release_changes='See the source commit and Android project documentation for changes.' ;;
+          esac
           cat > "$RUNNER_TEMP/android-release-notes.md" <<EOF
           VeylRoute Nexus $ANDROID_VERSION for Android 10 and later (ARM64, ARMv7 and x86-64). Public distribution uses the permanent verified production signer.
           
           Choose the arm64-v8a APK for most modern phones, armeabi-v7a for older 32-bit ARM phones, x86_64 for compatible Intel devices/emulators, or the universal APK (no architecture suffix) if unsure. Every APK is standalone, signed with the same key, and has the same package and version. Existing 1.0.0 updaters can use the universal filename; 1.0.1 and later select the compatible native architecture automatically.
           
-          For 1.0.1: corrected compact Home layout overlap and scrolling, improved navigation, cards, selection controls and dialogs, compressed native libraries and enabled guarded code/resource shrinking. See source and test records for details.
+          $release_changes
           
           Verify the selected APK using SHA256SUMS-Android.txt; install through Android's package installer. Keep a backup of settings before replacing a differently signed development build.
           
