@@ -1,4 +1,4 @@
-VEYLROUTE CONTROL CENTER v3.0.1
+VEYLROUTE CONTROL CENTER v3.0.2
 Creator: Adam Knight (c) 2026
 Engine: TorTunnel Universal v3.5.1, unchanged network/routing scripts
 

@@ -1,4 +1,4 @@
-VEYLROUTE WINDOWS BUILD SOURCE (3.0.1 / H6)
+VEYLROUTE WINDOWS BUILD SOURCE (3.0.2 / H6)
 
 On Windows x64, from the complete repository:
   .\tests\VERIFY-WINDOWS.cmd
@@ -7,7 +7,7 @@ On Windows x64, from the complete repository:
 
 Requires Windows PowerShell 5.1, .NET Framework 4.x compiler and Inno Setup
 for the installer. Output: VeylRoute.exe and
-packaging\output\VeylRoute-Windows-v3.0.1-Setup.exe
+packaging\output\VeylRoute-Windows-v3.0.2-Setup.exe
 
 Portable ZIP includes install-context.json with installMode=portable.
 Setup EXE installs a separate install-context.json with installMode=setup.

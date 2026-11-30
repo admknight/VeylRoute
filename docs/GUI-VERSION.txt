@@ -1,2 +1,2 @@
-VeylRoute Control Center v3.0.1 Windows
+VeylRoute Control Center v3.0.2 Windows
 Engine: TorTunnel Universal v3.5.1 (unchanged)

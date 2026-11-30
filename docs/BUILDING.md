@@ -1,17 +1,17 @@
 # Building VeylRoute Nexus for Windows
 
-**Current stable release:** Windows [v3.0.1](https://github.com/admknight/VeylRoute/releases/tag/v3.0.1), using the unchanged qualified H6 build. Original VeylRoute Nexus source is [MIT licensed](../LICENSE).
+**Current stable release:** Windows [v3.0.1](https://github.com/admknight/VeylRouteNexus/releases/tag/v3.0.1), using the unchanged qualified H6 build. Original VeylRoute Nexus source is [MIT licensed](../LICENSE).
 
 VeylRoute Nexus runs on Windows PowerShell 5.1 and WPF. Its `VeylRoute.exe` is a native C# x64 **launcher** for the PowerShell/WPF control center, not a C# rewrite of the TorTunnel networking engine.
 
 ## Download compiled builds
 
-The [Windows v3.0.1 stable release](https://github.com/admknight/VeylRoute/releases/tag/v3.0.1) contains the same byte-identical unsigned H6 candidate build:
+The [Windows v3.0.1 stable release](https://github.com/admknight/VeylRouteNexus/releases/tag/v3.0.1) contains the same byte-identical unsigned H6 candidate build:
 - `VeylRoute-Windows-v3.0.1-Portable.zip` — extractable application and launcher
 - `VeylRoute-Windows-v3.0.1-Setup.exe` — Inno Setup installer
 - `SHA256SUMS.txt` — package SHA-256 hashes
 
-These were compiled by [GitHub Windows H6 run](https://github.com/admknight/VeylRoute/actions/runs/44568059908) at commit `cb487027cf34c2bb7761aa686bb042b8e1e20795`. Native PowerShell/WPF isolated qualification passed **37/37** and both packaging jobs passed. The project owner explicitly authorized the unchanged H6 binary to be promoted to stable. The new update path was not independently live-tested here, and binaries remain **unsigned**.
+These were compiled by [GitHub Windows H6 run](https://github.com/admknight/VeylRouteNexus/actions/runs/44568059908) at commit `cb487027cf34c2bb7761aa686bb042b8e1e20795`. Native PowerShell/WPF isolated qualification passed **37/37** and both packaging jobs passed. The project owner explicitly authorized the unchanged H6 binary to be promoted to stable. The new update path was not independently live-tested here, and binaries remain **unsigned**.
 
 ## Build directly from this repository
 

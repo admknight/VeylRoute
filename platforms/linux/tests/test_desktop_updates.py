@@ -138,6 +138,25 @@ class LinuxUpdateTests(unittest.TestCase):
         self.assertEqual(updates.check('deb', [release])['status'],'update-available')
         self.assertIsNone(updates.release_candidate([release], 'portable'))
 
+    def test_repository_identity_by_permanent_id(self):
+        self.assertEqual(updates.trusted_repo({'id': 1463968322, 'full_name': 'admknight/VeylRouteNexus'}), 'admknight/VeylRouteNexus')
+        self.assertEqual(updates.trusted_repo({'id': 1463968322, 'full_name': 'admknight/VeylRoute'}), 'admknight/VeylRoute')
+        for bad in ({'id': 1, 'full_name': 'admknight/VeylRouteNexus'},
+                    {'id': 1463968322, 'full_name': 'someone/VeylRouteNexus'},
+                    {'id': '1463968322', 'full_name': 'admknight/VeylRouteNexus'}, []):
+            with self.assertRaises(updates.UpdateError):
+                updates.trusted_repo(bad)
+        self.assertIn('/repositories/1463968322/', updates.API)
+
+    def test_asset_url_bound_to_confirmed_repository_name(self):
+        release, _, _ = self.make_release()
+        # Fixture URLs use the canonical name; a different confirmed name must not accept them.
+        self.assertIsNotNone(updates.release_candidate([release], 'deb', 'admknight/VeylRouteNexus'))
+        with self.assertRaises(updates.UpdateError):
+            updates.release_candidate([release], 'deb', 'admknight/VeylRoute')
+        with self.assertRaises(updates.UpdateError):
+            updates.asset_url('linux-v0.3.0', 'x.deb', 'https://github.com/evil/VeylRouteNexus/releases/download/linux-v0.3.0/x.deb', 'evil/VeylRouteNexus')
+
     def test_reject_asset_url_or_digest_mismatch(self):
         release, _, _ = self.make_release()
         release['assets'][0]['browser_download_url']='https://evil.example/update.deb'

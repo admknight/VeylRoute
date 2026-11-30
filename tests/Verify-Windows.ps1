@@ -24,7 +24,7 @@ Check 'Portable launcher and core scripts' {
         '_internal\gui\TorTunnel.OpenPgpVerifier.ps1','_internal\Start-TorTunnel.ps1',
         '_internal\Stop-TorTunnel.ps1','_internal\Emergency-Reset-TorTunnel.ps1','_internal\NewCircuit-TorTunnel.ps1',
         '_internal\gui\TorTunnel.ExitAvailability.ps1','_internal\gui\TorTunnel.AppUpdate.ps1',
-        'docs\APP-VERSION.txt','install-context.json')) {
+        '_internal\TorTunnel.KillSwitch.ps1','docs\APP-VERSION.txt','install-context.json')) {
         if(-not(Test-Path -LiteralPath (Join-Path $root $item) -PathType Leaf)) {throw ('Missing: '+$item)}
     }
 }
@@ -86,13 +86,48 @@ Check 'Application update safeguards and edition-specific packaging' {
     }
     if(-not $updater.Contains('if($mode -eq '+[char]39+'setup'+[char]39+')')){throw 'No setup-specific updater path.'}
     if(-not $worker.Contains("'AppUpdatePrepare'") -or -not $worker.Contains("'AppUpdateCheck'")){throw 'Worker lacks app update dispatch.'}
-    if($updater -match '(?im)\s+-SkipCertificateCheck'){throw 'App updater must not skip TLS certificate verification.'}
+    if($updater -match '(?im)\s+-SkipCertificateCheck\b'){throw 'App updater must not skip TLS certificate verification.'}
+    # Rename-proof identity: permanent repository ID, exact trusted names, no reliance on the shared 'latest' pointer.
+    foreach($required in @('$repoId=[long]1463968322','api.github.com/repositories/','Resolve-TrustedRepo','admknight/VeylRouteNexus','-cnotcontains','^v\d+\.\d+\.\d+$')){
+        if(-not $updater.Contains($required)){throw ('Updater repository identity safeguard missing: '+$required)}
+    }
+    if($updater.Contains('releases/latest')){throw 'Updater must not depend on the repository-wide latest release pointer.'}
+    if($updater -match "(?m)^\`$repo='"){throw 'Updater must not hard-code a single repository name.'}
     foreach($rel in @('packaging\install-context-setup.json','packaging\install-context-portable.json')){
         $path=Join-Path $root $rel
         if(Test-Path -LiteralPath (Join-Path $root 'packaging') -PathType Container){
             if(-not(Test-Path -LiteralPath $path -PathType Leaf)){throw ('Missing mode marker: '+$rel)}
         }
     }
+}
+Check 'Kill switch is wired into Start, Stop, Emergency Reset and Status' {
+    $start=[IO.File]::ReadAllText((Join-Path $root '_internal\Start-TorTunnel.ps1'))
+    $stop=[IO.File]::ReadAllText((Join-Path $root '_internal\Stop-TorTunnel.ps1'))
+    $reset=[IO.File]::ReadAllText((Join-Path $root '_internal\Emergency-Reset-TorTunnel.ps1'))
+    $status=[IO.File]::ReadAllText((Join-Path $root '_internal\Status-TorTunnel.ps1'))
+    $ks=[IO.File]::ReadAllText((Join-Path $root '_internal\TorTunnel.KillSwitch.ps1'))
+    $routes=$start.IndexOf('SystemWideRoutesInstalled=$true');$intent=$start.IndexOf('$state.KillSwitchActive=$true');$install=$start.IndexOf('$ksCount=Install-TTKillSwitch')
+    if($routes -lt 0 -or $intent -lt $routes -or $install -lt $intent){throw 'Kill switch must record intent, then install right after the Wintun routes.'}
+    if(-not $start.Contains('Kill switch self-test failed') -or -not $start.Contains('-DryRun')){throw 'Kill switch preflight dry-run or direct-connection self-test is missing.'}
+    if(-not $stop.Contains('Remove-TTKillSwitch') -or -not $reset.Contains('Remove-TTKillSwitch') -or -not $status.Contains('Get-TTKillSwitchFilterCount')){throw 'Kill switch cleanup or status reporting is missing.'}
+    if($ks.Contains('FILTER_FLAG_PERSISTENT') -or $ks -match 'f\.flags\s*=\s*[1-9]'){throw 'Kill-switch filters must not be persistent across reboot.'}
+}
+Check 'Kill switch WFP transaction validates and aborts without applying filters' {
+    . (Join-Path $root '_internal\TorTunnel.KillSwitch.ps1')
+    $before=Get-TTKillSwitchFilterCount
+    if($before -ne 0){throw ('Unexpected pre-existing kill-switch filters: '+$before)}
+    $loop=@(Get-NetIPInterface -AddressFamily IPv4 | Where-Object { $_.InterfaceAlias -like 'Loopback*' } | Select-Object -First 1)
+    if($loop.Count -ne 1){throw 'Loopback interface not found for LUID conversion.'}
+    $exe=Join-Path $env:WINDIR 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    $n=Install-TTKillSwitch -TunnelInterfaceIndex ([int]$loop[0].ifIndex) -BridgeIPv4 @('203.0.113.5','198.51.100.7') -ExcludedAppPaths @($exe) -AllowLan $true -DryRun
+    # 2 layers x (tunnel, loopback, 1 app, DHCP, block) + 2 bridges + 6 IPv4 LAN + 3 IPv6 LAN = 21
+    if($n -ne 21){throw ('Unexpected kill-switch filter count: '+$n)}
+    $n2=Install-TTKillSwitch -TunnelInterfaceIndex ([int]$loop[0].ifIndex) -AllowLan $false -DryRun
+    if($n2 -ne 8){throw ('Unexpected minimal kill-switch filter count: '+$n2)}
+    if((Get-TTKillSwitchFilterCount) -ne 0){throw 'Dry run applied filters.'}
+    if((Remove-TTKillSwitch) -ne 0){throw 'Idempotent removal reported filters on a clean system.'}
+    $bad=$false;try{[void](Install-TTKillSwitch -TunnelInterfaceIndex ([int]$loop[0].ifIndex) -BridgeIPv4 @('not-an-ip') -DryRun)}catch{$bad=$true}
+    if(-not $bad -or (Get-TTKillSwitchFilterCount) -ne 0){throw 'Invalid bridge input must fail closed without applying filters.'}
 }
 Check 'Portable update rollback tracks partial writes' {
     $source=[IO.File]::ReadAllText((Join-Path $root '_internal\gui\TorTunnel.AppUpdate.ps1'))

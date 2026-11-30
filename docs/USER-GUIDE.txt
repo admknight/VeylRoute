@@ -7,7 +7,7 @@ AUTHOR / CREATOR
 ----------------
 Developer: Adam Knight
 GitHub maintainer: @admknight
-Contact: https://github.com/admknight/VeylRoute/issues / GitHub Issues
+Contact: https://github.com/admknight/VeylRouteNexus/issues / GitHub Issues
 
 1. WHAT TO RUN
 
@@ -148,6 +148,6 @@ The Control Center provides application credits, version details and updates on 
 
 Developer: Adam Knight
 GitHub maintainer: @admknight
-Contact: https://github.com/admknight/VeylRoute/issues / GitHub Issues
+Contact: https://github.com/admknight/VeylRouteNexus/issues / GitHub Issues
 
 The same information is recorded in docs\ABOUT.txt.

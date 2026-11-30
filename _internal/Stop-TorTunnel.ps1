@@ -15,6 +15,7 @@ if ([string]::IsNullOrWhiteSpace($Root)) {
 }
 . (Join-Path $InternalRoot 'TorTunnel.Common.ps1')
 . (Join-Path $InternalRoot 'TorTunnel.AppBypass.ps1')
+. (Join-Path $InternalRoot 'TorTunnel.KillSwitch.ps1')
 
 function Pause-IfRequested {
     if ($PauseAtEnd -and -not $NoPause) { [void](Read-Host 'Press Enter to close') }
@@ -116,7 +117,10 @@ if ($state.PSObject.Properties['RoutePoliciesBefore']) {
     }
 }
 
-Write-Host '[3/9] Removing Edge/DNS leak-block firewall rules...' -ForegroundColor Yellow
+Write-Host '[3/9] Removing kill switch and Edge/DNS leak-block firewall rules...' -ForegroundColor Yellow
+# Idempotent: deterministic filter keys are removed even if the state file is incomplete.
+try { $ksRemoved = Remove-TTKillSwitch; if ($ksRemoved -gt 0) { Write-Host "Kill switch      : removed $ksRemoved WFP filter(s)" } }
+catch { $errors.Add("Failed to remove kill-switch filters: $($_.Exception.Message)") }
 $firewallRules = @()
 if ($state.PSObject.Properties['EdgeKillSwitchRules']) { $firewallRules += @($state.EdgeKillSwitchRules) }
 if ($state.PSObject.Properties['DnsLeakBlockRules']) { $firewallRules += @($state.DnsLeakBlockRules) }

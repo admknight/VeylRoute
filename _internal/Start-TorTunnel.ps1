@@ -16,6 +16,7 @@ if ([string]::IsNullOrWhiteSpace($Root)) {
 }
 . (Join-Path $InternalRoot 'TorTunnel.Common.ps1')
 . (Join-Path $InternalRoot 'TorTunnel.AppBypass.ps1')
+. (Join-Path $InternalRoot 'TorTunnel.KillSwitch.ps1')
 
 function Pause-IfRequested {
     if ($PauseAtEnd) { [void](Read-Host 'Press Enter to close') }
@@ -185,6 +186,12 @@ try {
     $physicalIPv4 = $null
 
     if ($settings.RoutingMode -eq 'systemwide') {
+        if ($settings.KillSwitch) {
+            # Validate the complete WFP kill-switch transaction now (aborted, nothing applied),
+            # so an unsupported system fails before Tor, routes or DNS are touched.
+            [void](Install-TTKillSwitch -TunnelInterfaceIndex $physicalIndex -BridgeIPv4 @($bridgeConfig.IPs) -ExcludedAppPaths @($excludedApps|ForEach-Object{[string]$_.Path}) -AllowLan ([bool]$settings.KillSwitchAllowLan) -DryRun)
+            if ([VeylRouteNative.WfpKillSwitch]::Count() -gt 0) { throw 'Kill-switch filters from an earlier session are still installed. Use Recover before connecting.' }
+        }
         if ($excludedApps.Count -gt 0) {
             $physicalIPv4 = Get-TTPrimarySourceIPv4 -InterfaceIndex $physicalIndex
             foreach ($app in $excludedApps) {
@@ -278,6 +285,7 @@ try {
         BridgeIPs             = @($bridgeConfig.IPs)
         BridgeRoutes          = @()
         EdgeKillSwitchRules   = @()
+        KillSwitchActive      = $false
         RoutePoliciesBefore   = $null
         RoutePoliciesChanged  = $false
         AppBypassPolicies     = @()
@@ -594,6 +602,20 @@ try {
         if($LASTEXITCODE -ne 0){throw 'Failed to add 128.0.0.0/1 Wintun route.'}
         $state.SystemWideRoutesInstalled=$true;Save-TTJson -Object $state -Path $stateFile
         Write-Host 'System IPv4      : Wintun/Tor via two /1 routes'
+        if($settings.KillSwitch){
+            # Record intent before installing, so any partial install is always cleaned up.
+            $state.KillSwitchActive=$true;Save-TTJson -Object $state -Path $stateFile
+            $ksPaths=@($excludedApps|ForEach-Object{[string]$_.Path})
+            $ksCount=Install-TTKillSwitch -TunnelInterfaceIndex $tunIndex -BridgeIPv4 @($bridgeConfig.IPs) -ExcludedAppPaths $ksPaths -AllowLan ([bool]$settings.KillSwitchAllowLan)
+            Write-Host "Kill switch      : ON ($ksCount WFP filters; only Wintun, bridges$(if($ksPaths.Count){', excluded apps'})$(if($settings.KillSwitchAllowLan){', LAN'}) and DHCP may use the physical network)"
+            # Self-test: a connection forced onto the physical adapter must now fail.
+            $ksSource=if($physicalIPv4){[string]$physicalIPv4}else{[string](Get-TTPrimarySourceIPv4 -InterfaceIndex $physicalIndex)}
+            $leak=Invoke-TTCurlText @('--silent','--max-time','6','--interface',$ksSource,'https://1.1.1.1/cdn-cgi/trace')
+            if($leak){throw 'Kill switch self-test failed: a direct connection outside the tunnel still succeeded.'}
+            Write-Host 'Kill switch test : direct connection outside the tunnel was blocked'
+        } else {
+            Write-Warning 'Kill switch is OFF in settings. If Tor or tun2socks stops, Windows may fall back to your normal connection.'
+        }
     } else {
         Write-Host 'System IPv4      : DIRECT; no /1 Wintun routes installed'
     }

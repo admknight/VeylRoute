@@ -25,7 +25,7 @@ MUTED = '#9cafc5'
 CYAN = '#47d4e8'
 GREEN = '#5ce4ac'
 RED = '#f59fa3'
-PROJECT_URL = 'https://github.com/admknight/VeylRoute'
+PROJECT_URL = 'https://github.com/admknight/VeylRouteNexus'
 
 
 class App:
@@ -372,7 +372,7 @@ class App:
 
     def save_preferences(self):
         try:
-            saved = settings.save({'exit_country': self.exit_country.get(),
+            settings.save({'exit_country': self.exit_country.get(),
                                    'minimize_to_tray': self.minimize_to_tray.get()})
             self.add_log('INFO', 'Preferences saved (private bridge path excluded).')
         except (ValueError, OSError) as ex:

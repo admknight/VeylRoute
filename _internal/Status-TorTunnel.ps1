@@ -9,6 +9,7 @@ if ([string]::IsNullOrWhiteSpace($Root)) {
 }
 . (Join-Path $InternalRoot 'TorTunnel.Common.ps1')
 . (Join-Path $InternalRoot 'TorTunnel.AppBypass.ps1')
+. (Join-Path $InternalRoot 'TorTunnel.KillSwitch.ps1')
 
 Write-Host ''
 $TTVersion = Get-TTVersion -Root $Root
@@ -52,6 +53,7 @@ if($mode -eq 'systemwide'){
     $dnsRules=@();if($state.PSObject.Properties['DnsLeakBlockRules']){$dnsRules=@($state.DnsLeakBlockRules)};if($dnsRules.Count -gt 0){$p=0;foreach($n in $dnsRules){if(Get-NetFirewallRule -Name ([string]$n) -ErrorAction SilentlyContinue){$p++}};Write-Host "Plain DNS block      : $p/$($dnsRules.Count) rule(s) present";if($p -ne $dnsRules.Count){$healthy=$false}}
 }else{Write-Host 'System DNS           : DIRECT / unchanged by TorTunnel selected-app mode' -ForegroundColor Green;Write-Host 'Selected-app DNS     : uses Windows system resolver (not Tor-private)' -ForegroundColor Yellow}
 
+if($state.PSObject.Properties['KillSwitchActive'] -and [bool]$state.KillSwitchActive){$ks=0;try{$ks=Get-TTKillSwitchFilterCount}catch{};if($ks -gt 0){Write-Host "Kill switch          : ACTIVE / $ks WFP filter(s)" -ForegroundColor Green}else{Write-Host 'Kill switch          : MISSING' -ForegroundColor Red;$healthy=$false}}
 $rules=@($state.EdgeKillSwitchRules);if($rules.Count -gt 0){$p=0;foreach($n in $rules){if(Get-NetFirewallRule -Name ([string]$n) -ErrorAction SilentlyContinue){$p++}};Write-Host "Edge kill-switch    : $p/$($rules.Count) rule(s) present";if($p -ne $rules.Count){$healthy=$false}}
 
 $appPolicies=@();if($state.PSObject.Properties['AppBypassPolicies']){$appPolicies=@($state.AppBypassPolicies)}

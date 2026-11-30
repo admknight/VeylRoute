@@ -37,7 +37,7 @@ jobs:
     runs-on: windows-2025
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Check source and safe public defaults
         shell: pwsh
         run: |
@@ -47,7 +47,7 @@ jobs:
           }
           if ((Get-Item -LiteralPath 'config/bridges.txt').Length -ne 0) { throw 'Refusing to build: committed bridge config must remain empty.' }
           Get-Content -LiteralPath 'config/settings.json' -Raw | ConvertFrom-Json | Out-Null
-          if((Get-Content -LiteralPath 'docs/APP-VERSION.txt' -Raw).Trim() -ne '3.0.1'){throw 'Unexpected H6 application version.'}
+          if((Get-Content -LiteralPath 'docs/APP-VERSION.txt' -Raw).Trim() -ne '3.0.2'){throw 'Unexpected H6 application version.'}
           $portableMode=Get-Content -LiteralPath 'install-context.json' -Raw | ConvertFrom-Json
           $setupMode=Get-Content -LiteralPath 'packaging/install-context-setup.json' -Raw | ConvertFrom-Json
           if($portableMode.installMode -ne 'portable' -or $setupMode.installMode -ne 'setup'){throw 'Incorrect edition metadata.'}
@@ -70,7 +70,7 @@ jobs:
     runs-on: windows-2025
     timeout-minutes: 35
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Ensure Inno Setup is available
         shell: pwsh
         run: |
@@ -93,18 +93,18 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $stage = Join-Path $env:RUNNER_TEMP 'VeylRoute-Windows-v3.0.1'
+          $stage = Join-Path $env:RUNNER_TEMP 'VeylRoute-Windows-v3.0.2'
           $out = Join-Path $env:GITHUB_WORKSPACE 'artifacts'
           New-Item -ItemType Directory -Path $stage,$out -Force | Out-Null
           foreach ($item in @('README-FIRST.txt','LICENSE','install-context.json','START-HERE.cmd','VERSION.txt','VeylRoute.vbs','VeylRoute.exe','_internal','ui','config','docs','tests')) {
             if (-not (Test-Path -LiteralPath $item)) { throw "Missing portable payload: $item" }
             Copy-Item -LiteralPath $item -Destination (Join-Path $stage $item) -Recurse -Force
           }
-          $portable = Join-Path $out 'VeylRoute-Windows-v3.0.1-Portable.zip'
+          $portable = Join-Path $out 'VeylRoute-Windows-v3.0.2-Portable.zip'
           Compress-Archive -LiteralPath $stage -DestinationPath $portable -CompressionLevel Optimal -Force
           $mode=Get-Content -LiteralPath (Join-Path $stage 'install-context.json') -Raw | ConvertFrom-Json
           if($mode.installMode -ne 'portable'){throw 'Portable ZIP does not contain the portable edition marker.'}
-          $setup = Join-Path $env:GITHUB_WORKSPACE 'packaging\output\VeylRoute-Windows-v3.0.1-Setup.exe'
+          $setup = Join-Path $env:GITHUB_WORKSPACE 'packaging\output\VeylRoute-Windows-v3.0.2-Setup.exe'
           if (-not (Test-Path -LiteralPath $setup -PathType Leaf)) { throw 'Expected Setup EXE missing.' }
           Copy-Item -LiteralPath $setup -Destination $out -Force
           $lines = Get-ChildItem -LiteralPath $out -File | Sort-Object Name | ForEach-Object {
@@ -113,9 +113,9 @@ jobs:
           }
           [IO.File]::WriteAllLines((Join-Path $out 'SHA256SUMS.txt'), [string[]]$lines, [Text.Encoding]::ASCII)
       - name: Upload unsigned qualification builds
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: VeylRoute-Windows-v3.0.1-H6-unsigned
+          name: VeylRoute-Windows-v3.0.2-H6-unsigned
           path: artifacts/*
           if-no-files-found: error
           retention-days: 14

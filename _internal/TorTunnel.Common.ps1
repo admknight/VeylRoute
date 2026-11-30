@@ -37,7 +37,7 @@ function Get-TTProductCredits {
     return [pscustomobject]@{
         Author  = 'Adam Knight'
         Company = ''
-        Email   = 'https://github.com/admknight/VeylRoute/issues'
+        Email   = 'https://github.com/admknight/VeylRouteNexus/issues'
         Phone   = 'GitHub Issues'
     }
 }
@@ -115,6 +115,8 @@ function Get-TTSettings {
         DisableIPv6             = [bool](Read-Setting 'DisableIPv6' $true)
         DisableEdgeQuic         = [bool](Read-Setting 'DisableEdgeQuic' $true)
         EdgeKillSwitch          = [bool](Read-Setting 'EdgeKillSwitch' $true)
+        KillSwitch              = [bool](Read-Setting 'KillSwitch' $true)
+        KillSwitchAllowLan      = [bool](Read-Setting 'KillSwitchAllowLan' $true)
         OpenEdgeAfterConnect    = [bool](Read-Setting 'OpenEdgeAfterConnect' $false)
         FreshTorStateOnNewPC    = [bool](Read-Setting 'FreshTorStateOnNewPC' $true)
         EnableAppExclusions     = [bool](Read-Setting 'EnableAppExclusions' $true)

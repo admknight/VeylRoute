@@ -1,4 +1,4 @@
-# VeylRoute Nexus for Linux — experimental application (v0.2.0)
+# VeylRoute Nexus for Linux — experimental application (v0.2.1)
 
 **Status: implementation candidate, not a production-qualified VPN.** Independent of the shipped **Windows v3.0.1 stable** implementation. The app offers a Python 3 CLI, desktop GUI, opt-in privileged system-wide Tor/Tor-DNS transparent routing, obfs4 bridge configuration, exit-country preference, Health, New Circuit, cooperative Cancel, Stop and Recover. It **does not** use Wintun or require tun2socks on Linux; Tor's native transparent proxy and `nftables` handle locally originated TCP and UDP/53. Other UDP is blocked. The new Linux desktop edition adds an XDG menu shortcut, VeylRoute Nexus custom icons, a matching About page, optional tray integration, GUI preferences, and a Linux-only stable app update flow.
 
@@ -10,7 +10,7 @@ Debian/Ubuntu with Linux nftables support, Python >=3.10, `tor`, `nftables`, `ip
 
 ```bash
 # Install a build downloaded from a trusted GitHub Actions run after checking SHA256SUMS-Linux.txt
-sudo apt install ./VeylRoute-Linux-0.2.0-Preview.deb
+sudo apt install ./VeylRoute-Linux-0.2.1-Preview.deb
 # GUI (Tkinter and polkit agent recommended):
 veylroute-gui
 # or terminal (explicit elevation):
@@ -26,7 +26,7 @@ The Debian installer creates a dedicated unprivileged `veylroute-tor` service ac
 For the source-only portable tarball, extract then explicitly prepare the service account:
 
 ```bash
-cd veylroute-linux-0.2.0
+cd veylroute-linux-0.2.1
 sudo ./bin/veylroute prepare
 sudo ./bin/veylroute preflight
 ./bin/veylroute-gui
@@ -60,9 +60,9 @@ To use private obfs4 bridge entries, prepare a private file (do not commit to Gi
 
 During a stalled bootstrap, use `sudo veylroute cancel` from a second terminal, or press **Cancel** in the GUI. This sets a cooperative flag. On a normal expected failure, VeylRoute Nexus terminates its Tor process, removes only its own nft tables and reports disconnected. If rollback fails, firewall rules **remain fail-closed** and the status indicates `recovery-required`.
 
-## Windows feature parity — Linux v0.2.0
+## Windows feature parity — Linux v0.2.1
 
-| Windows Control Center essential | Linux v0.2.0 | Qualification |
+| Windows Control Center essential | Linux v0.2.1 | Qualification |
 | --- | --- | --- |
 | Overview, Connect, Disconnect, Cancel, Health, Recover | Implemented via Linux controller/GUI | Isolated tests passed; live Linux network validation outstanding |
 | Exit-country preference and StrictNodes | Implemented | Country format validation, but relay availability not proven |
@@ -93,7 +93,7 @@ The updater selects matching Debian `.deb` or portable `.tar.gz`, requires GitHu
 
 ## Architecture and protections
 
-VeylRoute Nexus Linux uses two namespaced `nftables` tables (`ip veylroute_nat`, `inet veylroute_guard`) in one transaction, with a dedicated Tor process UID permitted to make the bridge/directory connections. Other local IPv4 TCP goes through Tor's `TransPort`, UDP/53 through Tor's `DNSPort`, local loopback stays local, IPv6/non-DNS UDP and other non-Tor egress are dropped; broadcast DHCPv4 is exempt. The rules are installed **before** Tor bootstrap. No existing nft rules are flushed, and no default routes, `/etc/resolv.conf`, NetworkManager profile or DNS settings are rewritten. A read-only snapshot records IPv4/IPv6 routes and resolver hash for post-session comparison.
+VeylRoute Nexus Linux uses two namespaced `nftables` tables (`ip veylroute_nat`, `inet veylroute_guard`) in one transaction, with a dedicated Tor process UID permitted to make the bridge/directory connections. Other local IPv4 TCP goes through Tor's `TransPort`, UDP/53 through Tor's `DNSPort`, local loopback stays local, IPv6/non-DNS UDP and other non-Tor egress are dropped; broadcast DHCPv4 is exempt. Since v0.2.1 a forwarding guard also drops traffic that containers, virtual machines or hotspot clients send to public addresses (they bypass local OUTPUT rules); private and link-local destinations stay reachable, so those guests have no Internet access while connected. The rules are installed **before** Tor bootstrap. No existing nft rules are flushed, and no default routes, `/etc/resolv.conf`, NetworkManager profile or DNS settings are rewritten. A read-only snapshot records IPv4/IPv6 routes and resolver hash for post-session comparison.
 
 The operating system and upstream software impose limits: this cannot guarantee DNS-leak freedom on all distributions; applications using local proxies or nonstandard kernel bypasses are outside the current containment model, existing firewall rules can conflict, and some DHCPv4 renewals and IPv6 network control traffic may be affected. Tor `DNSPort` handles a limited set of DNS query types. The Linux program does not persist fail-closed state across a reboot; after reboot, no active session means the underlying normal network is restored. Browser fingerprinting protections of Tor Browser are **not** provided.
 

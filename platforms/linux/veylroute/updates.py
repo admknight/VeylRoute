@@ -12,9 +12,7 @@ import os
 import re
 import shutil
 import subprocess
-import sys
 import tarfile
-import tempfile
 import time
 import urllib.parse
 import urllib.request
@@ -23,8 +21,15 @@ from pathlib import Path
 
 from . import __version__
 
-REPO = "admknight/VeylRoute"
-API = f"https://api.github.com/repos/{REPO}/releases?per_page=100"
+# Permanent repository identity. A name is trusted only after GitHub confirms this ID,
+# so a rename never breaks updates and a look-alike repository is never trusted.
+REPO_ID = 1463968322
+TRUSTED_REPOS = ("admknight/VeylRouteNexus", "admknight/VeylRoute")
+REPO = TRUSTED_REPOS[0]
+API = f"https://api.github.com/repositories/{REPO_ID}/releases?per_page=100"
+REPO_API = f"https://api.github.com/repositories/{REPO_ID}"
+SOURCE = f"github.com/repositories/{REPO_ID}"
+LEGACY_SOURCES = (SOURCE, "github.com/admknight/VeylRoute")
 RELEASE = re.compile(r"linux-v(\d+\.\d+\.\d+)$")
 HASH = re.compile(r"^[0-9a-fA-F]{64}$")
 MAX_PACKAGE = 80 * 1024 * 1024
@@ -94,18 +99,35 @@ def digest(asset: dict) -> str:
     return raw[7:].lower()
 
 
-def asset_url(tag: str, name: str, provided: str) -> str:
+def resolve_repo() -> str:
+    """Return the repository's current full name after confirming its permanent ID."""
+    try:
+        meta = json.loads(get(REPO_API, 256 * 1024))
+    except ValueError as ex:
+        raise UpdateError('Invalid GitHub repository metadata') from ex
+    return trusted_repo(meta)
+
+
+def trusted_repo(meta: object) -> str:
+    if not isinstance(meta, dict) or meta.get('id') != REPO_ID or meta.get('full_name') not in TRUSTED_REPOS:
+        raise UpdateError('GitHub did not confirm the official VeylRoute Nexus repository identity')
+    return str(meta['full_name'])
+
+
+def asset_url(tag: str, name: str, provided: str, repo: str = REPO) -> str:
+    if repo not in TRUSTED_REPOS:
+        raise UpdateError('Untrusted repository name')
     if not re.fullmatch(r'linux-v\d+\.\d+\.\d+', tag):
         raise UpdateError('Unexpected Linux release tag')
     if not re.fullmatch(r'[A-Za-z0-9_.-]+', name):
         raise UpdateError('Unexpected release filename')
-    url = f'https://github.com/{REPO}/releases/download/{tag}/{name}'
+    url = f'https://github.com/{repo}/releases/download/{tag}/{name}'
     if provided != url:
         raise UpdateError('Release asset URL does not match expected GitHub location')
     return url
 
 
-def release_candidate(releases: list, mode: str) -> dict | None:
+def release_candidate(releases: list, mode: str, repo: str = REPO) -> dict | None:
     """Ignore Windows releases, experimental Linux tags and prereleases."""
     if mode not in ('deb', 'portable'):
         raise UpdateError('Unsupported Linux edition')
@@ -132,9 +154,9 @@ def release_candidate(releases: list, mode: str) -> dict | None:
         tag = f'linux-v{version}'
         info = {'tag': tag, 'version': version, 'mode': mode,
                 'filename': pack['name'],
-                'url': asset_url(tag, pack['name'], pack.get('browser_download_url')),
+                'url': asset_url(tag, pack['name'], pack.get('browser_download_url'), repo),
                 'sha256': digest(pack),
-                'hashes_url': asset_url(tag, hashes['name'], hashes.get('browser_download_url')),
+                'hashes_url': asset_url(tag, hashes['name'], hashes.get('browser_download_url'), repo),
                 'hashes_sha256': digest(hashes),
                 'size': int(pack.get('size') or 0)}
         if info['size'] <= 1000 or info['size'] > MAX_PACKAGE:
@@ -147,7 +169,9 @@ def release_candidate(releases: list, mode: str) -> dict | None:
 
 def check(mode: str | None = None, releases: list | None = None) -> dict:
     mode = mode or edition()
+    repo = REPO
     if releases is None:
+        repo = resolve_repo()
         blob = get(API, 2 * 1024 * 1024)
         try:
             releases = json.loads(blob)
@@ -155,7 +179,7 @@ def check(mode: str | None = None, releases: list | None = None) -> dict:
             raise UpdateError('Invalid GitHub release metadata') from ex
     if not isinstance(releases, list):
         raise UpdateError('GitHub release list was not an array')
-    candidate = release_candidate(releases, mode)
+    candidate = release_candidate(releases, mode, repo)
     if candidate is None:
         return {'status': 'no-linux-stable', 'mode': mode, 'current': __version__,
                 'message': 'No stable Linux release for this edition; previews are excluded.'}
@@ -201,7 +225,7 @@ def prepare(candidate: dict, root_dir: Path | None = None) -> Path:
         package.chmod(0o600)
         record = {'format': 1, 'tag': fresh['tag'], 'version': fresh['version'],
                   'mode': fresh['mode'], 'filename': fresh['filename'],
-                  'sha256': fresh['sha256'], 'state': 'verified', 'source': 'github.com/admknight/VeylRoute'}
+                  'sha256': fresh['sha256'], 'state': 'verified', 'source': SOURCE}
         receipt = stage / 'receipt.json'
         receipt.write_text(json.dumps(record, sort_keys=True, indent=2) + '\n', encoding='utf-8')
         receipt.chmod(0o600)
@@ -227,7 +251,7 @@ def _validate_receipt(receipt_path: Path) -> tuple[dict, Path]:
         raise UpdateError('Invalid receipt hash')
     if hashlib.sha256(package.read_bytes()).hexdigest() != record['sha256']:
         raise UpdateError('Staged package changed since verification')
-    if record.get('source') != 'github.com/admknight/VeylRoute':
+    if record.get('source') not in LEGACY_SOURCES:
         raise UpdateError('Unrecognized staging source')
     if record.get('mode') not in ('deb', 'portable'):
         raise UpdateError('Unknown edition in receipt')

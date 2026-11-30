@@ -13,6 +13,8 @@
   "RouteMetric": 5,
   "DisableIPv6": true,
   "DisableEdgeQuic": true,
+  "KillSwitch": true,
+  "KillSwitchAllowLan": true,
   "EdgeKillSwitch": true,
   "OpenEdgeAfterConnect": false,
   "FreshTorStateOnNewPC": true,

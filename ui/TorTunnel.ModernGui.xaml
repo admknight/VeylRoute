@@ -449,6 +449,8 @@
             <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="16"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
               <Border Grid.Column="0" Style="{StaticResource Card}"><StackPanel>
                 <TextBlock Text="Leak &amp; browser protection" Style="{StaticResource H2}" Margin="0,0,0,16"/>
+                <CheckBox Name="CbKillSwitch" Content="Kill switch: block all traffic outside Tor" Style="{StaticResource Option}"/>
+                <CheckBox Name="CbKillSwitchLan" Content="Allow local network (router, printers) while connected" Style="{StaticResource Option}"/>
                 <CheckBox Name="CbBlockPlainDns" Content="Block plaintext DNS" Style="{StaticResource Option}"/>
                 <CheckBox Name="CbDisableIPv6" Content="Disable IPv6 egress" Style="{StaticResource Option}"/>
                 <CheckBox Name="CbEdgeKill" Content="Enable Edge kill-switch" Style="{StaticResource Option}"/>

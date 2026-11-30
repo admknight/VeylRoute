@@ -17,11 +17,11 @@ permissions:
 
 jobs:
   qualify-build:
-    name: Linux v0.2.0 tests and unsigned packages
+    name: Linux v0.2.1 tests and unsigned packages
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Python and shell syntax
         shell: bash
         run: |
@@ -61,9 +61,9 @@ jobs:
           bash platforms/linux/packaging/build-linux.sh "$GITHUB_WORKSPACE/linux-artifacts"
           cd linux-artifacts
           sha256sum --check SHA256SUMS-Linux.txt
-          dpkg-deb --info VeylRoute-Linux-0.2.0-Preview.deb
-          dpkg-deb --contents VeylRoute-Linux-0.2.0-Preview.deb > debian-contents.txt
-          tar -tzf VeylRoute-Linux-0.2.0-Portable.tar.gz > portable-contents.txt
+          dpkg-deb --info VeylRoute-Linux-0.2.1-Preview.deb
+          dpkg-deb --contents VeylRoute-Linux-0.2.1-Preview.deb > debian-contents.txt
+          tar -tzf VeylRoute-Linux-0.2.1-Portable.tar.gz > portable-contents.txt
           grep -F '/usr/bin/veylroute' debian-contents.txt >/dev/null
           grep -F '/usr/share/applications/veylroute.desktop' debian-contents.txt >/dev/null
           grep -F '/usr/share/icons/hicolor/256x256/apps/veylroute.png' debian-contents.txt >/dev/null
@@ -72,9 +72,9 @@ jobs:
           test "$(find . -name '*.deb' | wc -l)" = 1
           rm -f debian-contents.txt portable-contents.txt
       - name: Upload experimental Linux packages
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: VeylRoute-Linux-0.2.0-Experimental-unsigned
+          name: VeylRoute-Linux-0.2.1-Experimental-unsigned
           path: linux-artifacts/*
           retention-days: 30
           if-no-files-found: error
