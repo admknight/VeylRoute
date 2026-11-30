@@ -186,6 +186,11 @@ catch {}
 
 Get-NetFirewallRule -Group 'TorTunnel' -ErrorAction SilentlyContinue | Remove-NetFirewallRule -ErrorAction SilentlyContinue
 Get-NetFirewallRule -Group 'TorTunnel Universal' -ErrorAction SilentlyContinue | Remove-NetFirewallRule -ErrorAction SilentlyContinue
+try {
+    . (Join-Path $InternalRoot 'TorTunnel.KillSwitch.ps1')
+    $ksRemoved = Remove-TTKillSwitch
+    Write-Host "Removed VeylRoute kill-switch WFP filters: $ksRemoved"
+} catch { Write-Warning "Kill-switch filters could not be removed: $($_.Exception.Message). Restarting Windows always clears them." }
 Remove-ItemProperty -Path 'HKLM:\SOFTWARE\Policies\Microsoft\Edge' -Name 'QuicAllowed' -ErrorAction SilentlyContinue
 
 try {
