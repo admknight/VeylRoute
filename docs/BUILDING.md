@@ -1,8 +1,8 @@
-# Building VeylRoute for Windows
+# Building VeylRoute Nexus for Windows
 
-**Current stable release:** Windows [v3.0.1](https://github.com/admknight/VeylRoute/releases/tag/v3.0.1), using the unchanged qualified H6 build. Original VeylRoute source is [MIT licensed](../LICENSE).
+**Current stable release:** Windows [v3.0.1](https://github.com/admknight/VeylRoute/releases/tag/v3.0.1), using the unchanged qualified H6 build. Original VeylRoute Nexus source is [MIT licensed](../LICENSE).
 
-VeylRoute runs on Windows PowerShell 5.1 and WPF. Its `VeylRoute.exe` is a native C# x64 **launcher** for the PowerShell/WPF control center, not a C# rewrite of the TorTunnel networking engine.
+VeylRoute Nexus runs on Windows PowerShell 5.1 and WPF. Its `VeylRoute.exe` is a native C# x64 **launcher** for the PowerShell/WPF control center, not a C# rewrite of the TorTunnel networking engine.
 
 ## Download compiled builds
 

@@ -2,15 +2,15 @@
 ; Does not bundle Tor, Wintun, lyrebird or tun2socks networking binaries.
 [Setup]
 AppId={{8BC2FBF6-E0C5-5EF6-9C34-6CBE370151B1}
-AppName=VeylRoute Control Center
+AppName=VeylRoute Nexus Control Center
 AppVersion=3.0.1.0
-AppVerName=VeylRoute Control Center 3.0.1
+AppVerName=VeylRoute Nexus Control Center 3.0.1
 AppPublisher=Adam Knight
 AppPublisherURL=https://github.com/admknight
 AppSupportURL=https://github.com/admknight/VeylRoute/issues
 AppUpdatesURL=https://github.com/admknight/VeylRoute/releases/latest
 DefaultDirName={autopf}\VeylRoute
-DefaultGroupName=VeylRoute
+DefaultGroupName=VeylRoute Nexus
 PrivilegesRequired=admin
 OutputDir=output
 OutputBaseFilename=VeylRoute-Windows-v3.0.1-Setup
@@ -41,8 +41,8 @@ Source: "..\tests\*"; DestDir: "{app}\tests"; Flags: ignoreversion recursesubdir
 Source: "..\config\*"; DestDir: "{app}\config"; Flags: onlyifdoesntexist uninsneveruninstall recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{group}\VeylRoute"; Filename: "{app}\VeylRoute.exe"; WorkingDir: "{app}"
-Name: "{autodesktop}\VeylRoute"; Filename: "{app}\VeylRoute.exe"; WorkingDir: "{app}"; Tasks: desktopicon
+Name: "{group}\VeylRoute Nexus"; Filename: "{app}\VeylRoute.exe"; WorkingDir: "{app}"
+Name: "{autodesktop}\VeylRoute Nexus"; Filename: "{app}\VeylRoute.exe"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Code]
 function PrepareToInstall(var NeedsRestart: Boolean): String;

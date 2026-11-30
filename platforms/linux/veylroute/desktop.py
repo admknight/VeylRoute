@@ -46,7 +46,7 @@ def desktop_text(root: Path) -> str:
     launcher = root / 'bin' / 'veylroute-gui'
     icon = root / 'assets' / 'veylroute.png'
     return ("[Desktop Entry]\n"
-            "Version=1.0\nType=Application\nName=VeylRoute (Portable Linux)\n"
+            "Version=1.0\nType=Application\nName=VeylRoute Nexus (Portable Linux)\n"
             "GenericName=Privacy Routing Control Center\n"
             "Comment=Experimental Linux Tor control center\n"
             f"Exec={exec_quote(launcher)}\n"

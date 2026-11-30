@@ -1,7 +1,7 @@
 [Desktop Entry]
 Version=1.0
 Type=Application
-Name=VeylRoute (Linux)
+Name=VeylRoute Nexus (Linux)
 GenericName=Privacy Routing Control Center
 Comment=Experimental Linux Tor routing control center
 Exec=veylroute-gui

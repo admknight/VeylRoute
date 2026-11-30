@@ -15,8 +15,8 @@ internal static class VeylRouteLauncher
         string gui = Path.Combine(root, "ui", "TorTunnel.ModernGui.ps1");
         if (!File.Exists(gui))
         {
-            MessageBox.Show("VeylRoute interface files are missing. Please repair the installation.",
-                "VeylRoute", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            MessageBox.Show("VeylRoute Nexus interface files are missing. Please repair the installation.",
+                "VeylRoute Nexus", MessageBoxButtons.OK, MessageBoxIcon.Error);
             return 2;
         }
         string powerShell = Path.Combine(Environment.SystemDirectory,
@@ -24,7 +24,7 @@ internal static class VeylRouteLauncher
         if (!File.Exists(powerShell))
         {
             MessageBox.Show("Windows PowerShell 5.1 could not be found.",
-                "VeylRoute", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                "VeylRoute Nexus", MessageBoxButtons.OK, MessageBoxIcon.Error);
             return 3;
         }
         var p = new ProcessStartInfo
@@ -41,14 +41,14 @@ internal static class VeylRouteLauncher
         catch (Win32Exception ex)
         {
             if (ex.NativeErrorCode == 1223) return 1;
-            MessageBox.Show("Could not launch VeylRoute: " + ex.Message,
-                "VeylRoute", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            MessageBox.Show("Could not launch VeylRoute Nexus: " + ex.Message,
+                "VeylRoute Nexus", MessageBoxButtons.OK, MessageBoxIcon.Error);
             return 4;
         }
         catch (Exception ex)
         {
-            MessageBox.Show("Could not launch VeylRoute: " + ex.Message,
-                "VeylRoute", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            MessageBox.Show("Could not launch VeylRoute Nexus: " + ex.Message,
+                "VeylRoute Nexus", MessageBoxButtons.OK, MessageBoxIcon.Error);
             return 5;
         }
     }

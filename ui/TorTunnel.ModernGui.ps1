@@ -1,4 +1,4 @@
-﻿# VeylRoute Control Center v3.0 Windows RC1 (TorTunnel Universal engine v3.5.1)
+﻿# VeylRoute Nexus Control Center v3.0 Windows RC1 (TorTunnel Universal engine v3.5.1)
 # WPF/XAML controller for TorTunnel Universal v3.5.1; never implements network routing itself.
 # Windows PowerShell 5.1 / STA. Launch using VeylRoute.vbs.
 [CmdletBinding()]
@@ -119,7 +119,7 @@ function In-Progress { return ($null -ne $script:BusyProc -and -not $script:Busy
 function Show-TTDialog {
     param(
         [string]$Text,
-        [string]$Title='VeylRoute',
+        [string]$Title='VeylRoute Nexus',
         [bool]$Confirm=$false,
         [System.Windows.MessageBoxImage]$Icon=[System.Windows.MessageBoxImage]::Information,
         [string]$Solution='',
@@ -129,7 +129,7 @@ function Show-TTDialog {
     )
     $xaml=@'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-        Title="VeylRoute" Width="630" MinHeight="210" MaxHeight="730" SizeToContent="Height"
+        Title="VeylRoute Nexus" Width="630" MinHeight="210" MaxHeight="730" SizeToContent="Height"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         WindowStartupLocation="CenterScreen" ResizeMode="NoResize" ShowInTaskbar="False"
         FontFamily="Segoe UI" FontSize="13">
@@ -283,18 +283,18 @@ function Show-TTDialog {
         return $false
     }
 }
-function Notice([string]$Text,[string]$Title='VeylRoute',[System.Windows.MessageBoxImage]$Icon=[System.Windows.MessageBoxImage]::Information) {
+function Notice([string]$Text,[string]$Title='VeylRoute Nexus',[System.Windows.MessageBoxImage]$Icon=[System.Windows.MessageBoxImage]::Information) {
     if($Icon -eq [System.Windows.MessageBoxImage]::Error -or $Icon -eq [System.Windows.MessageBoxImage]::Warning){
         $issue=Get-VeylIssue -Action $Title -Text $Text
         Present-VeylIssue $issue
     }else{[void](Show-TTDialog -Text $Text -Title $Title -Icon $Icon)}
 }
-function Ask([string]$Text,[string]$Title='VeylRoute') {
+function Ask([string]$Text,[string]$Title='VeylRoute Nexus') {
     return (Show-TTDialog -Text $Text -Title $Title -Confirm $true -Icon ([System.Windows.MessageBoxImage]::Warning))
 }
 function Assert-Editable {
     if (In-Progress) { throw 'An operation is already running. Finish it before saving settings.' }
-    if (Has-Session) { throw 'Stop or recover VeylRoute before changing configuration. A session-state file is present.' }
+    if (Has-Session) { throw 'Stop or recover VeylRoute Nexus before changing configuration. A session-state file is present.' }
 }
 function Is-IPv4([string]$Value) {
     $out = $null
@@ -387,7 +387,7 @@ function Show-Page([string]$Name) {
         Updates=@('Versions & updates','Signed Tor Expert Bundle updates and rollback');
         Activity=@('Activity log','Full diagnostic output from the existing engine');
         Maintenance=@('Maintenance','Reversible file-visibility and recovery controls');
-        About=@('About VeylRoute','Application information, credits and updates')
+        About=@('About VeylRoute Nexus','Application information, credits and updates')
     }
     if (-not $titles.ContainsKey($Name)) { return }
     foreach ($key in $titles.Keys) {
@@ -442,7 +442,7 @@ function Refresh-VeylAbout {
     $script:Ui.BtnAboutUpdateNow.IsEnabled=(-not (In-Progress) -and -not (Has-Session) -and $mode -ne 'unknown' -and $check -and [string]$check.status -eq 'UpdateAvailable' -and [string]$check.currentVersion -eq $version)
 }
 function Launch-VeylPreparedAppUpdate {
-    if(In-Progress -or (Has-Session)){throw 'Disconnect and finish background operations before applying a VeylRoute update.'}
+    if(In-Progress -or (Has-Session)){throw 'Disconnect and finish background operations before applying a VeylRoute Nexus update.'}
     $receipt=Read-Json $script:AppUpdateReceipt
     if(-not $receipt -or [string]$receipt.status -ne 'Verified' -or [string]$receipt.mode -ne (Get-VeylAboutMode)){throw 'A matching verified application update is not staged.'}
     $file=[string]$receipt.packagePath
@@ -547,13 +547,13 @@ function Show-VeylSetupGuide([bool]$FirstRun=$false) {
     $requirementsPresent=($missing.Count -eq 0 -and $bridgesReady)
     $dialogXaml=@'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-        Title="VeylRoute setup guide" Width="720" Height="685" MinHeight="470" MaxHeight="780"
+        Title="VeylRoute Nexus setup guide" Width="720" Height="685" MinHeight="470" MaxHeight="780"
         WindowStartupLocation="CenterOwner" ResizeMode="CanResize" ShowInTaskbar="False"
         FontFamily="Segoe UI" FontSize="13">
  <Border Name="GuideShell" BorderThickness="1" Padding="22">
   <DockPanel LastChildFill="True">
    <StackPanel DockPanel.Dock="Top" Margin="0,0,0,16">
-    <TextBlock Name="GuideTitle" Text="Welcome to VeylRoute" FontSize="24" FontWeight="SemiBold"/>
+    <TextBlock Name="GuideTitle" Text="Welcome to VeylRoute Nexus" FontSize="24" FontWeight="SemiBold"/>
     <TextBlock Name="GuideIntro" Text="This guide only displays setup requirements that still need attention." TextWrapping="Wrap" Margin="0,7,0,0"/>
    </StackPanel>
    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,13,0,0">
@@ -570,7 +570,7 @@ function Show-VeylSetupGuide([bool]$FirstRun=$false) {
      <Border Name="GuideCard2" CornerRadius="12" Padding="16" Margin="0,0,0,11"><StackPanel>
       <TextBlock Name="GuideH2" Text="02  Configure obfs4 bridges" FontSize="16" FontWeight="SemiBold"/>
       <TextBlock Name="GuideBridgeStatus" TextWrapping="Wrap" Margin="0,7,0,9"/>
-      <TextBlock Name="GuideDesc2" Text="Request bridge lines from the official Tor Project page, paste complete lines into VeylRoute, validate and Save configuration. Until connected, the request site opens using your normal Internet connection." TextWrapping="Wrap" Margin="0,0,0,11"/>
+      <TextBlock Name="GuideDesc2" Text="Request bridge lines from the official Tor Project page, paste complete lines into VeylRoute Nexus, validate and Save configuration. Until connected, the request site opens using your normal Internet connection." TextWrapping="Wrap" Margin="0,0,0,11"/>
       <Button Name="GuideGoBridges" Tag="Bridges" Content="Open bridge setup" MinWidth="190" HorizontalAlignment="Left" Height="37"/>
      </StackPanel></Border>
      <Border Name="GuideCard3" CornerRadius="12" Padding="16" Margin="0,0,0,11"><StackPanel>
@@ -760,7 +760,7 @@ function Show-BridgeSetupOnFirstRun {
     $script:Ui.BridgeCount.Text='No bridges configured. Request obfs4 lines from Tor Project.'
     $promptFile=Join-Path $script:LogDir 'bridge-onboarding-shown.flag'
     if (Test-Path -LiteralPath $promptFile) { return }
-    $open=Ask 'No obfs4 bridge lines were found. VeylRoute cannot connect through obfs4 without valid entries. Open the official Tor Project bridge request page in your browser now? Because Tor is not connected yet, this opens over your ordinary ISP connection. After requesting obfs4 bridges, paste the complete lines here and choose Save.' 'First-run bridge setup'
+    $open=Ask 'No obfs4 bridge lines were found. VeylRoute Nexus cannot connect through obfs4 without valid entries. Open the official Tor Project bridge request page in your browser now? Because Tor is not connected yet, this opens over your ordinary ISP connection. After requesting obfs4 bridges, paste the complete lines here and choose Save.' 'First-run bridge setup'
     try {
         if (-not (Test-Path -LiteralPath $script:LogDir)) { [void](New-Item -ItemType Directory -Path $script:LogDir -Force) }
         [IO.File]::WriteAllText($promptFile,(Get-Date -Format o),$script:Utf8)
@@ -1057,7 +1057,7 @@ function Reset-VeylPrivacy {
         Set-VeylPrivacyRow $name 'NOT TESTED' 'No active session' 'Muted'
     }
     Set-VeylPrivacyRow 'PrivacyLeak' 'UNVERIFIED' 'No external DNS-path test was performed' 'Warning'
-    $script:Ui.PrivacyRemedy.Text='Connect first. VeylRoute will test its available network safeguards and show their actual results.'
+    $script:Ui.PrivacyRemedy.Text='Connect first. VeylRoute Nexus will test its available network safeguards and show their actual results.'
 }
 function Set-VeylPrivacyPending {
     $script:Ui.PrivacyHeadline.Text='Connected - checking protection controls...'
@@ -1307,7 +1307,7 @@ function Update-SessionUI {
         Set-TrayArtwork 'connecting'
     } elseif (-not (Has-Session)) {
         $script:Ui.HeroState.Text='Disconnected'
-        $script:Ui.HeroDescription.Text='No active VeylRoute session-state file. Connect to start the protected route.'
+        $script:Ui.HeroDescription.Text='No active VeylRoute Nexus session-state file. Connect to start the protected route.'
         $script:Ui.HeaderState.Text='DISCONNECTED'
         $script:Ui.StatusDot.Fill=$script:Window.Resources['TT.Muted']
         Clear-StatusCards
@@ -1394,7 +1394,7 @@ function Update-SessionUI {
     $script:Ui.BtnRollbackUpdate.IsEnabled=(-not $busy -and -not (Has-Session) -and $rollbackPossible)
     foreach ($n in @('BtnAddApp','BtnRemoveApp','BtnAddTorApp','BtnRemoveTorApp','BtnValidateBridges','BtnSelectVisible','BtnClearCountries')) { $script:Ui[$n].IsEnabled=(-not $busy -and -not (Has-Session)) }
     if ($script:TrayIcon) {
-        $title='VeylRoute: '+[string]$script:Ui.HeaderState.Text
+        $title='VeylRoute Nexus: '+[string]$script:Ui.HeaderState.Text
         if ($title.Length -gt 63) { $title=$title.Substring(0,63) }
         try { $script:TrayIcon.Text=$title } catch {}
     }
@@ -1561,7 +1561,7 @@ function Get-VeylIssue {
     $message=if($Text){[string]$Text}else{'The operation did not provide an error message.'}
     $issue=[ordered]@{
         Title=($Action+' needs attention')
-        Summary='VeylRoute could not complete the requested operation.'
+        Summary='VeylRoute Nexus could not complete the requested operation.'
         Solution='Try again once. If the problem continues, review the optional technical details or open the Activity page. Do not disable network or DNS protections to work around it.'
         ActionLabel=''
         ActionKey=''
@@ -1606,7 +1606,7 @@ function Get-VeylIssue {
     } elseif($Action -eq 'ExitAvailability'){
         $issue.Title='Cannot verify available Tor exits'
         $issue.Summary='The Tor Project relay-data request did not return a usable, fresh snapshot.'
-        $issue.Solution='Check connectivity and try Refresh Tor exit availability later. An unverified country is not a confirmed available exit. VeylRoute will not silently change the selected country.'
+        $issue.Solution='Check connectivity and try Refresh Tor exit availability later. An unverified country is not a confirmed available exit. VeylRoute Nexus will not silently change the selected country.'
         $issue.ActionLabel='Open exit settings';$issue.ActionKey='Countries'
     } elseif($message -match '(?i)ExitCountr|country allow.list|selected country|exit selection'){
         $issue.Title='Exit-country configuration needs attention'
@@ -1616,10 +1616,10 @@ function Get-VeylIssue {
     } elseif($message -match '(?i)OpenClipboard Failed|0x800401D0|CLIPBRD_E_CANT_OPEN|clipboard.+(?:locked|busy|in use)'){
         $issue.Title='Windows clipboard is busy'
         $issue.Summary='Another application is temporarily using the clipboard, so the copy or paste request could not finish.'
-        $issue.Solution='Close any active clipboard manager or remote-desktop clipboard operation and try again. You can still select and copy text manually; VeylRoute remains open.'
+        $issue.Solution='Close any active clipboard manager or remote-desktop clipboard operation and try again. You can still select and copy text manually; VeylRoute Nexus remains open.'
     } elseif($message -match '(?i)SHA256 mismatch|signature.*(?:fail|invalid|unavailable)|OpenPGP|signing key|not validated|verification failed'){
         $issue.Title='Binary verification did not pass'
-        $issue.Summary='VeylRoute did not verify the downloaded binary package or its signing information.'
+        $issue.Summary='VeylRoute Nexus did not verify the downloaded binary package or its signing information.'
         $issue.Solution='Open Versions & updates and try Download + verify signature again using the official source. Installation must remain blocked until verification succeeds. Do not bypass this security check.'
         $issue.ActionLabel='Open updates';$issue.ActionKey='Updates'
     } elseif($message -match '(?i)session.state|legacy tunnel.state|manual tun2socks|old/manual|/1 routes|rollback.*(?:incomplete|failed)|stale session'){
@@ -1639,7 +1639,7 @@ function Get-VeylIssue {
         $issue.ActionLabel='Review bridge setup';$issue.ActionKey='Bridges'
     } elseif($message -match '(?i)Internet.*(?:adapter|route)|Wi.Fi|Ethernet.*(?:missing|not connected)|No active IPv4'){
         $issue.Title='No usable Internet connection was detected'
-        $issue.Summary='VeylRoute could not identify the physical network connection required for routing.'
+        $issue.Summary='VeylRoute Nexus could not identify the physical network connection required for routing.'
         $issue.Solution='Connect Windows to Wi-Fi or Ethernet first. Check that the adapter has a usable IPv4 default route, then repeat Preflight.'
     } elseif($message -match '(?i)UnauthorizedAccess|access is denied|administrator|elevat|permission'){
         $issue.Title='Windows permission is required'
@@ -1656,9 +1656,9 @@ function Get-VeylIssue {
         $issue.Solution='Check your normal Internet connection and retry from Versions & updates. Existing binaries have not been replaced by an unverified download.'
         $issue.ActionLabel='Open updates';$issue.ActionKey='Updates'
     } elseif($message -match '(?i)GUI worker is missing|TorTunnel.GuiWorker.ps1|Missing WPF layout|settings.json.*missing|Missing config\\settings.json'){
-        $issue.Title='VeylRoute installation is incomplete'
+        $issue.Title='VeylRoute Nexus installation is incomplete'
         $issue.Summary='One or more required application files are missing or cannot be read.'
-        $issue.Solution='Close VeylRoute and re-extract the complete ZIP to a writable local folder. Do not mix files from different versions or overwrite an active tunnel. Preserve your existing config and runtime folders before replacing anything.'
+        $issue.Solution='Close VeylRoute Nexus and re-extract the complete ZIP to a writable local folder. Do not mix files from different versions or overwrite an active tunnel. Preserve your existing config and runtime folders before replacing anything.'
     } elseif($message -match '(?i)Windows.*(?:unsupported|required|not supported)|ARM64|32.bit'){
         $issue.Title='Windows compatibility needs attention'
         $issue.Summary='The installed Windows version or system architecture does not meet this operation''s prerequisites.'
@@ -1695,7 +1695,7 @@ function Get-VeylOperationIssue {
                 if($reason -match '(?i)(?:tor|tun2socks|lyrebird) process is running'){
                     $issue.Solution='Another Tor-related process is running. Disconnect and exit the older TorTunnel/VeylRoute controller normally, then retry. Do not delete binaries or force-close an active tunnel.'
                 }elseif($reason -match '(?i)(?:clipboard|permission denied|access is denied|unauthorized)'){
-                    $issue.Solution='Check access to the current portable folder. Use a writable local directory and rerun VeylRoute with its normal elevation prompt.'
+                    $issue.Solution='Check access to the current portable folder. Use a writable local directory and rerun VeylRoute Nexus with its normal elevation prompt.'
                 }elseif($reason -match '(?i)(?:SSL|TLS|certificate|connection|timed out|name resolution|remote name|could not be resolved|host)'){
                     $issue.Solution='The official HTTPS source could not be reached or resolved. For signed Tor bundles, try Import signed bundle with the original Windows Expert Bundle and matching .asc signature from a trusted source. No unverified binary will be installed.'
                 }elseif($reason -match '(?i)(?:SHA256|checksum|signature|signed)'){
@@ -1736,7 +1736,7 @@ function Get-VeylOperationIssue {
             $reason=$modeResult.Groups[1].Value.Trim()
             $issue=Get-VeylIssue -Action 'Preflight' -Text ($mode+' is not ready: '+$reason) -ExitCode 1
             $issue.Title='Selected routing mode is not ready'
-            if($issue.Summary -eq 'VeylRoute could not complete the requested operation.'){$issue.Summary=$mode+' is not ready: '+$reason}
+            if($issue.Summary -eq 'VeylRoute Nexus could not complete the requested operation.'){$issue.Summary=$mode+' is not ready: '+$reason}
             return $issue
         }
     }
@@ -1750,7 +1750,7 @@ function Get-VeylOperationIssue {
     if($Action -in @('Stop','Recover') -and $ExitCode -eq 0 -and (Has-Session)){
         $issue=Get-VeylIssue -Action $Action -Text 'Session state still exists after Stop/Recovery.' -ExitCode 1
         $issue.Title='Network restoration not confirmed'
-        $issue.Summary='The Stop/Recovery worker returned, but VeylRoute still detects an active session-state file.'
+        $issue.Summary='The Stop/Recovery worker returned, but VeylRoute Nexus still detects an active session-state file.'
         $issue.Solution='Do not delete session files or networking rules manually. Use controlled Recovery and verify that Windows networking is restored.'
         return $issue
     }
@@ -1777,7 +1777,7 @@ function Get-VeylOperationIssue {
         if($Action -eq 'Preflight' -and $raw -notmatch '(?im)^\s*RESULT\s+:\s*READY FOR START'){
             $unknown=Get-VeylIssue -Action 'Preflight' -Text 'Preflight did not produce the expected READY FOR START confirmation.'
             $unknown.Title='Readiness could not be confirmed'
-            $unknown.Summary='VeylRoute could not confirm that Preflight completed all required checks.'
+            $unknown.Summary='VeylRoute Nexus could not confirm that Preflight completed all required checks.'
             $unknown.Solution='Repeat Preflight. If it still has no readiness result, use the optional technical details to report the failure. Do not connect until the selected mode passes.'
             return $unknown
         }
@@ -1814,7 +1814,7 @@ function Get-VeylOperationIssue {
     }
     $full=if($detail){$detail+"`r`n"+$raw}else{$raw}
     $issue=Get-VeylIssue -Action $Action -Text $full -ExitCode $ExitCode
-    if($notReady){$issue.Title='Preflight found a problem';if($issue.Summary -match '^VeylRoute could not'){$issue.Summary='The readiness check found a condition that must be resolved before connecting.'}}
+    if($notReady){$issue.Title='Preflight found a problem';if($issue.Summary -match '^VeylRoute Nexus could not'){$issue.Summary='The readiness check found a condition that must be resolved before connecting.'}}
     if($Action -eq 'UpdatePrepare' -and $issue.Title -match 'needs attention'){$issue.Title='Signed update preparation failed'}
     return $issue
 }
@@ -1833,7 +1833,7 @@ function Present-VeylIssue {
         $script:PendingIssue=$Issue
         if($script:TrayIcon){
             try{
-                $script:TrayIcon.BalloonTipTitle='VeylRoute: '+[string]$Issue.Title
+                $script:TrayIcon.BalloonTipTitle='VeylRoute Nexus: '+[string]$Issue.Title
                 $script:TrayIcon.BalloonTipText=[string]$Issue.Summary
                 $script:TrayIcon.BalloonTipIcon=[System.Windows.Forms.ToolTipIcon]::Warning
                 $script:TrayIcon.ShowBalloonTip(3500)
@@ -1875,14 +1875,14 @@ function Show-VeylOperationSummary([string]$Action,[string]$Raw) {
         'Recover' { $title='Recovery completed';$message='The recovery command returned without a reported error.';$advice='Confirm original network connectivity and that no session-state file remains.' }
         'Status' {
             $title='Connection status';
-            if(-not(Has-Session)){$message='VeylRoute is disconnected. No Tor session is active.'}
+            if(-not(Has-Session)){$message='VeylRoute Nexus is disconnected. No Tor session is active.'}
             else{$message='Connection: '+[string]$d['overall']+"`r`nTor exit: "+[string]$d['exit ip']+"`r`nCountry: "+[string]$d['country']}
             $advice='Privacy controls are shown at a glance on Overview. Complete raw checks are available in Activity.'
         }
         'Health' { $title='Health check';$message='Health: '+[string]$d['overall']+$(if($d['exit ip']){"`r`nTor exit: "+[string]$d['exit ip']}else{''});$advice='Local DNS safeguards do not prove an external DNS leak test. See Overview for the evidence limits and remedies.' }
         'Preflight' { $title='Preflight ready';$message='The selected routing mode passed readiness checks. It is ready to attempt a connection.';$advice='Preflight does not establish a Tor circuit or prove network privacy.' }
-        'AppUpdateCheck' { $title='Application update check';$message=[string]$script:Ui.AboutUpdateStatus.Text;$advice='About VeylRoute shows the current version, install edition and matching update path.' }
-        'AppUpdatePrepare' { $title='Application package verified';$message='A version-specific VeylRoute package was downloaded and its SHA-256 checked.';$advice='The current application has not been replaced. The separate updater requires you to close the GUI before applying it.' }
+        'AppUpdateCheck' { $title='Application update check';$message=[string]$script:Ui.AboutUpdateStatus.Text;$advice='About VeylRoute Nexus shows the current version, install edition and matching update path.' }
+        'AppUpdatePrepare' { $title='Application package verified';$message='A version-specific VeylRoute Nexus package was downloaded and its SHA-256 checked.';$advice='The current application has not been replaced. The separate updater requires you to close the GUI before applying it.' }
         'Updates' { $title='Update check complete';$message='The component version check finished.';$advice='Review the current and latest version values on Versions & updates.' }
         'ExitAvailability' { $title='Tor exit information refreshed';$message='The current running exit-relay data was retrieved from the Tor Project.';$advice='Exit flag and country describe the published relay list, not guaranteed website reachability.' }
         'Inventory' { $title='Component check complete';$message='The local component inventory finished.';$advice='Check component badges on Versions & updates for missing files.' }
@@ -1942,7 +1942,7 @@ function Finish-Action {
         if(-not $fresh){
             $issue=Get-VeylIssue -Action $done -Text 'The worker exited without a fresh, verified completion record.' -ExitCode 1
             $issue.Title='Component download or installation not confirmed'
-            $issue.Summary='VeylRoute cannot confirm that the component operation finished or installed its files.'
+            $issue.Summary='VeylRoute Nexus cannot confirm that the component operation finished or installed its files.'
             $issue.Solution='Refresh component status and check which files are still missing. Do not assume the transfer succeeded. If the problem repeats, use optional technical details to share the worker log.'
             $issue.ActionLabel='Open component setup';$issue.ActionKey='Updates'
         }
@@ -1978,7 +1978,7 @@ function Finish-Action {
             try {
                 $receipt=Read-Json $script:AppUpdateReceipt
                 if(-not $receipt -or [string]$receipt.status -ne 'Verified' -or -not(Test-Path -LiteralPath ([string]$receipt.packagePath) -PathType Leaf)){throw 'Verified update receipt missing after preparation.'}
-                if(Ask ('Verified '+[string]$receipt.tag+' ('+[string]$receipt.mode+') is ready. Close VeylRoute and apply the update now? The update helper will wait for the GUI to exit.') 'Install VeylRoute update'){
+                if(Ask ('Verified '+[string]$receipt.tag+' ('+[string]$receipt.mode+') is ready. Close VeylRoute Nexus and apply the update now? The update helper will wait for the GUI to exit.') 'Install VeylRoute Nexus update'){
                     Launch-VeylPreparedAppUpdate
                     return
                 }
@@ -2023,8 +2023,8 @@ function Finish-Action {
     }
     if (-not $script:Window.IsVisible -and $script:TrayIcon -and -not $issue) {
         try {
-            $script:TrayIcon.BalloonTipTitle='VeylRoute '+$done
-            $script:TrayIcon.BalloonTipText=if ($code -eq 0) {'Operation completed.'} else {'Operation failed. Restore VeylRoute to review the on-screen guidance.'}
+            $script:TrayIcon.BalloonTipTitle='VeylRoute Nexus '+$done
+            $script:TrayIcon.BalloonTipText=if ($code -eq 0) {'Operation completed.'} else {'Operation failed. Restore VeylRoute Nexus to review the on-screen guidance.'}
             $script:TrayIcon.BalloonTipIcon=if ($code -eq 0) {[System.Windows.Forms.ToolTipIcon]::Info} else {[System.Windows.Forms.ToolTipIcon]::Warning}
             $script:TrayIcon.ShowBalloonTip(1800)
         } catch {}
@@ -2037,7 +2037,7 @@ function Hide-ToTray {
     if (-not $script:TrayHintShown -and $script:TrayIcon) {
         $script:TrayHintShown=$true
         try {
-            $script:TrayIcon.BalloonTipTitle='VeylRoute running in tray'
+            $script:TrayIcon.BalloonTipTitle='VeylRoute Nexus running in tray'
             $script:TrayIcon.BalloonTipText='The controller was hidden; the tunnel connection is unchanged.'
             $script:TrayIcon.ShowBalloonTip(2000)
         } catch {}
@@ -2204,8 +2204,8 @@ function Wire-Events {
             if(Has-Session){Notice 'Disconnect first. Application updates cannot replace files while Tor routing or recovery is active.' 'Disconnect required';return}
             $edition=Get-VeylAboutMode
             if($edition -eq 'unknown'){throw 'Installation type is unverified. Repair the install marker before updating.'}
-            $description=if($edition -eq 'setup'){'download the verified Setup EXE and run its normal installer after closing VeylRoute'}else{'download the verified portable ZIP, back up application files and replace only program files after VeylRoute closes'}
-            if(Ask ('VeylRoute will '+$description+'. Your config, Tor, tun2socks and runtime data stay in place. Continue?') 'Update VeylRoute'){
+            $description=if($edition -eq 'setup'){'download the verified Setup EXE and run its normal installer after closing VeylRoute Nexus'}else{'download the verified portable ZIP, back up application files and replace only program files after VeylRoute Nexus closes'}
+            if(Ask ('VeylRoute Nexus will '+$description+'. Your config, Tor, tun2socks and runtime data stay in place. Continue?') 'Update VeylRoute Nexus'){
                 Run-Action 'AppUpdatePrepare'
             }
         }catch{Notice $_.Exception.Message 'Application update unavailable' ([System.Windows.MessageBoxImage]::Error)}
@@ -2321,7 +2321,7 @@ function Wire-Events {
                 if(Ask 'Request cancellation? Tor may take a few seconds to stop safely while the engine restores any changed Windows settings. Do not force-close the process.' 'Cancel connection'){
                     Request-VeylStartCancellation
                 }
-            }elseif(Ask 'Disconnect VeylRoute using its original Stop script and restore saved Windows network settings?' 'Disconnect'){
+            }elseif(Ask 'Disconnect VeylRoute Nexus using its original Stop script and restore saved Windows network settings?' 'Disconnect'){
                 Run-Action 'Stop'
             }
         }
@@ -2427,7 +2427,7 @@ function Wire-Tray {
         $iconFile=Join-Path $PSScriptRoot 'assets\VeylRoute-disconnected.ico'
         if (Test-Path -LiteralPath $iconFile) { $script:Window.Icon=[System.Windows.Media.Imaging.BitmapFrame]::Create([uri]$iconFile) }
     } catch {}
-    $script:TrayIcon.Text='VeylRoute Control Center'
+    $script:TrayIcon.Text='VeylRoute Nexus Control Center'
     $script:TrayMenu=New-Object System.Windows.Forms.ContextMenuStrip
     $open=New-Object System.Windows.Forms.ToolStripMenuItem 'Open dashboard'
     $status=New-Object System.Windows.Forms.ToolStripMenuItem 'Run status check'
@@ -2457,7 +2457,7 @@ function Wire-Tray {
                 $eventArgs.Cancel=$true;$script:ExitRequested=$false;return
             }
         } elseif (Has-Session) {
-            if (-not (Ask 'Exit only the GUI while leaving VeylRoute connected? Use Disconnect to restore your normal Internet connection.' 'Exit GUI')) {
+            if (-not (Ask 'Exit only the GUI while leaving VeylRoute Nexus connected? Use Disconnect to restore your normal Internet connection.' 'Exit GUI')) {
                 $eventArgs.Cancel=$true;$script:ExitRequested=$false;return
             }
         }
@@ -2494,7 +2494,7 @@ public static class VeylRouteNativeIdentity {
 }
 
 function GUI-Startup {
-    if (-not (Test-Path -LiteralPath $script:ConfigPath -PathType Leaf)) { throw 'Missing config\settings.json in this VeylRoute installation.' }
+    if (-not (Test-Path -LiteralPath $script:ConfigPath -PathType Leaf)) { throw 'Missing config\settings.json in this VeylRoute Nexus installation.' }
     if (-not (Test-Path -LiteralPath $script:WorkerPath -PathType Leaf)) { throw 'Universal GUI worker is missing under _internal\gui.' }
     if (-not (Test-Path -LiteralPath $script:PowerShellExe -PathType Leaf)) { throw 'Windows PowerShell 5.1 is required.' }
     $mutexNew=$false
@@ -2503,7 +2503,7 @@ function GUI-Startup {
         try {
             $wake=[System.Threading.EventWaitHandle]::OpenExisting('Local\TorTunnelGUIRestoreR13')
             try { [void]$wake.Set() } finally { $wake.Dispose() }
-        } catch { Notice 'VeylRoute is already open. Use the notification-area icon to restore it.' }
+        } catch { Notice 'VeylRoute Nexus is already open. Use the notification-area icon to restore it.' }
         $script:Mutex.Dispose();$script:Mutex=$null
         return
     }
@@ -2604,12 +2604,12 @@ function GUI-Startup {
 }
 try { GUI-Startup }
 catch {
-    $message='VeylRoute GUI startup error: '+$_.Exception.Message
+    $message='VeylRoute Nexus GUI startup error: '+$_.Exception.Message
     try {
         if (-not (Test-Path -LiteralPath $script:LogDir)) { [void](New-Item -ItemType Directory -Path $script:LogDir -Force) }
         Add-Content -LiteralPath (Join-Path $script:LogDir 'wpf-startup-errors.log') -Value ((Get-Date -Format o)+' '+$message) -Encoding UTF8
     } catch {}
-    Notice $message 'VeylRoute GUI' ([System.Windows.MessageBoxImage]::Error)
+    Notice $message 'VeylRoute Nexus GUI' ([System.Windows.MessageBoxImage]::Error)
     try { if ($script:TrayIcon) { $script:TrayIcon.Visible=$false;$script:TrayIcon.Dispose() } } catch {}
     try { if ($script:WakeEvent) { $script:WakeEvent.Dispose() } } catch {}
     try { if ($script:Mutex) { $script:Mutex.ReleaseMutex();$script:Mutex.Dispose() } } catch {}

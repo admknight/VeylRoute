@@ -31,7 +31,7 @@ PROJECT_URL = 'https://github.com/admknight/VeylRoute'
 class App:
     def __init__(self, root: tk.Tk):
         self.root = root
-        root.title(f'VeylRoute — Linux Control Center {__version__}')
+        root.title(f'VeylRoute Nexus — Linux Control Center {__version__}')
         root.geometry('1110x755')
         root.minsize(900, 610)
         root.configure(bg=BG)
@@ -116,7 +116,7 @@ class App:
         if 'disconnected' in self.images:
             self.brand_icon = self.images['disconnected'].subsample(7, 7)
             tk.Label(brand, image=self.brand_icon, bg=SIDEBAR).pack(side='left', padx=(0, 8))
-        tk.Label(brand, text='VeylRoute', bg=SIDEBAR, fg=CYAN,
+        tk.Label(brand, text='VeylRoute Nexus', bg=SIDEBAR, fg=CYAN,
                  font=('DejaVu Sans', 19, 'bold')).pack(side='left')
         self.text(sidebar, 'Privacy Routing Control Center', 9, MUTED)
         groups = (
@@ -125,7 +125,7 @@ class App:
                            ('obfs4 bridges', 'bridges'), ('Advanced settings', 'settings'))),
             ('OPERATIONS', (('Versions & updates', 'updates'), ('Activity log', 'activity'),
                             ('Maintenance', 'maintenance'), ('Setup guide', 'guide'),
-                            ('About VeylRoute', 'about'))),
+                            ('About VeylRoute Nexus', 'about'))),
         )
         for header, entries in groups:
             self.text(sidebar, header, 9, CYAN, bold=True)
@@ -245,7 +245,7 @@ class App:
         self.text(card, 'The stable Linux channel uses Linux-only GitHub release tags and verifies SHA-256 checksums. Preview versions are intentionally excluded.', 10, MUTED)
         tor = self.panel(p)
         self.text(tor, 'TOR COMPONENT UPDATES', 10, CYAN, bold=True)
-        self.text(tor, 'Tor, nftables and obfs4 binaries are maintained using your Linux distribution package manager. VeylRoute does not silently replace those components.', 10)
+        self.text(tor, 'Tor, nftables and obfs4 binaries are maintained using your Linux distribution package manager. VeylRoute Nexus does not silently replace those components.', 10)
         self.button_row(tor, [('View release notes', lambda: webbrowser.open(PROJECT_URL + '/releases'), False)])
 
     def _activity(self):
@@ -279,14 +279,14 @@ class App:
         self.button_row(card, [('Project documentation', lambda: webbrowser.open(PROJECT_URL + '/tree/main/platforms/linux'), True)])
 
     def _about(self):
-        p = self._section('about', 'About VeylRoute', 'Your connection. Your route. Your privacy.')
+        p = self._section('about', 'About VeylRoute Nexus', 'Your connection. Your route. Your privacy.')
         card = self.panel(p)
         logo = tk.Frame(card, bg=CARD)
         logo.pack(anchor='w', padx=14, pady=(12, 4))
         if 'disconnected' in self.images:
             self.about_icon = self.images['disconnected'].subsample(5, 5)
             tk.Label(logo, image=self.about_icon, bg=CARD).pack(side='left', padx=(0, 12))
-        tk.Label(logo, text='VeylRoute', bg=CARD, fg=CYAN,
+        tk.Label(logo, text='VeylRoute Nexus', bg=CARD, fg=CYAN,
                  font=('DejaVu Sans', 23, 'bold')).pack(side='left')
         self.text(card, f'Privacy Routing Control Center · Linux v{__version__} (Experimental)', 11)
         self.text(card, 'Developer & maintainer: Adam Knight (@admknight)', 10, WHITE, bold=True)
@@ -389,7 +389,7 @@ class App:
     def desktop_install(self):
         try:
             path = desktop.install()
-            messagebox.showinfo('Application menu', f'Portable VeylRoute shortcut installed:\n{path}\nPin to dock manually if desired.')
+            messagebox.showinfo('Application menu', f'Portable VeylRoute Nexus shortcut installed:\n{path}\nPin to dock manually if desired.')
         except (RuntimeError, OSError) as ex:
             messagebox.showerror('Application menu', str(ex))
 
@@ -453,7 +453,7 @@ class App:
         try:
             cmd = self._command(action)
         except RuntimeError as ex:
-            messagebox.showerror('VeylRoute', str(ex))
+            messagebox.showerror('VeylRoute Nexus', str(ex))
             return
         self.busy = True
         self.current_action = action
@@ -485,7 +485,7 @@ class App:
         try:
             cmd = self._command('cancel')
         except RuntimeError as ex:
-            messagebox.showerror('VeylRoute', str(ex))
+            messagebox.showerror('VeylRoute Nexus', str(ex))
             return
         self.add_log('WARN', 'Cooperative cancellation requested; recovery guard is retained if needed.')
         threading.Thread(target=self._run_cancel, args=(cmd,), daemon=True).start()
@@ -535,7 +535,7 @@ class App:
     def download_update(self):
         if self.busy or not self.update_result or self.update_result.get('status') != 'update-available':
             return
-        if not messagebox.askyesno('VeylRoute update', 'Download and SHA-256 verify the matching Linux package? No files will be installed until you approve again.'):
+        if not messagebox.askyesno('VeylRoute Nexus update', 'Download and SHA-256 verify the matching Linux package? No files will be installed until you approve again.'):
             return
         self.busy = True
         self.update_button.config(state='disabled')
@@ -551,7 +551,7 @@ class App:
     def _update_prepared(self, receipt: Path):
         self.busy = False
         self.update_status.set('Package verified. No application or networking files have changed.')
-        if not messagebox.askyesno('Apply verified update', 'Apply the verified Linux application update? VeylRoute must be disconnected and this GUI will close. If the installation is not idle, the updater will refuse.'):
+        if not messagebox.askyesno('Apply verified update', 'Apply the verified Linux application update? VeylRoute Nexus must be disconnected and this GUI will close. If the installation is not idle, the updater will refuse.'):
             return
         try:
             executable = Path(sys.argv[0]).resolve()
@@ -566,7 +566,7 @@ class App:
                 subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=output,
                                  stderr=subprocess.STDOUT, start_new_session=True, close_fds=True)
         except (RuntimeError, OSError, updates.UpdateError) as ex:
-            messagebox.showerror('VeylRoute update', str(ex))
+            messagebox.showerror('VeylRoute Nexus update', str(ex))
             return
         self.exit_gui(force=True)
 
@@ -577,7 +577,7 @@ class App:
 
     def on_close(self):
         if self.busy:
-            messagebox.showwarning('VeylRoute', 'An operation is active. Complete or cancel it before exiting the GUI.')
+            messagebox.showwarning('VeylRoute Nexus', 'An operation is active. Complete or cancel it before exiting the GUI.')
             return
         if self.minimize_to_tray.get() and self.tray.icon is not None:
             self.root.withdraw()
@@ -586,7 +586,7 @@ class App:
 
     def exit_gui(self, force=False):
         if self.busy and not force:
-            messagebox.showwarning('VeylRoute', 'An operation is active; do not exit during network restoration.')
+            messagebox.showwarning('VeylRoute Nexus', 'An operation is active; do not exit during network restoration.')
             return
         self.closing = True
         if hasattr(self, 'tray'):

@@ -46,11 +46,11 @@ class Tray:
             from PIL import Image
             images = {s: Image.open(artwork(s)).convert('RGBA') for s in STATES}
             menu = pystray.Menu(
-                pystray.MenuItem('Open VeylRoute', lambda *_: self._schedule(self.on_show), default=True),
+                pystray.MenuItem('Open VeylRoute Nexus', lambda *_: self._schedule(self.on_show), default=True),
                 pystray.MenuItem('Disconnect', lambda *_: self._schedule(self.on_disconnect)),
                 pystray.MenuItem('Exit GUI', lambda *_: self._schedule(self.on_exit)),
             )
-            self.icon = pystray.Icon('veylroute', images['disconnected'], 'VeylRoute', menu)
+            self.icon = pystray.Icon('veylroute', images['disconnected'], 'VeylRoute Nexus', menu)
             self.Images = images
             self.thread = threading.Thread(target=self.icon.run, daemon=True, name='VeylRoutePystray')
             self.thread.start()
@@ -75,7 +75,7 @@ class Tray:
             icon = Indicator.Indicator.new('veylroute', str(artwork('disconnected')),
                                            Indicator.IndicatorCategory.APPLICATION_STATUS)
             menu = Gtk.Menu()
-            for title, callback in (('Open VeylRoute', self.on_show),
+            for title, callback in (('Open VeylRoute Nexus', self.on_show),
                                     ('Disconnect', self.on_disconnect),
                                     ('Exit GUI', self.on_exit)):
                 item = Gtk.MenuItem.new_with_label(title)
@@ -105,9 +105,9 @@ class Tray:
         try:
             if self.backend == 'pystray':
                 self.icon.icon = self.Images[name]
-                self.icon.title = f'VeylRoute — {name}'
+                self.icon.title = f'VeylRoute Nexus — {name}'
             elif self.backend == 'appindicator' and self.GLib is not None:
-                self.GLib.idle_add(self.icon.set_icon_full, str(artwork(name)), f'VeylRoute — {name}')
+                self.GLib.idle_add(self.icon.set_icon_full, str(artwork(name)), f'VeylRoute Nexus — {name}')
         except (RuntimeError, OSError, AttributeError):
             pass
 
