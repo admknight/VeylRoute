@@ -545,18 +545,22 @@ class MainActivity : ComponentActivity() {
                             }, modifier = Modifier.fillMaxWidth()) { Text("Save bridge settings") }
                             if (bridgeMessage.isNotBlank()) Text(bridgeMessage, color = accentColor)
                             Spacer(Modifier.height(16.dp))
-                            Text("Get new bridges", fontWeight = FontWeight.SemiBold)
-                            Text("These external services are operated by the Tor Project. Request obfs4 or WebTunnel lines and paste them above. The bot accepts /obfs4. Email requests use Gmail or Riseup.", color = mutedColor)
-                            listOf("Official bridge website" to "https://bridges.torproject.org/",
-                                "Telegram bridge bot" to "https://t.me/GetBridgesBot",
-                                "Email bridge request" to "mailto:bridges@torproject.org?subject=get%20transport%20obfs4",
-                                "Tor bridge help" to "https://support.torproject.org/tor-browser/circumvention/getting-bridges/").forEach { (label, link) ->
-                                OutlinedButton(onClick = {
-                                    try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link))) }
-                                    catch (_: Exception) { bridgeMessage = "Cannot open this service on the device." }
-                                }, modifier = Modifier.fillMaxWidth()) { Text(label) }
+                            var moreBridges by rememberSaveable { mutableStateOf(false) }
+                            TextButton(onClick = { moreBridges = !moreBridges }) { Text(if (moreBridges) "Hide other ways" else "Other ways to get bridges") }
+                            if (moreBridges) {
+                                Text("Get new bridges", fontWeight = FontWeight.SemiBold)
+                                Text("These external services are operated by the Tor Project. Request obfs4 or WebTunnel lines and paste them above. The bot accepts /obfs4. Email requests use Gmail or Riseup.", color = mutedColor)
+                                listOf("Official bridge website" to "https://bridges.torproject.org/",
+                                    "Telegram bridge bot" to "https://t.me/GetBridgesBot",
+                                    "Email bridge request" to "mailto:bridges@torproject.org?subject=get%20transport%20obfs4",
+                                    "Tor bridge help" to "https://support.torproject.org/tor-browser/circumvention/getting-bridges/").forEach { (label, link) ->
+                                    OutlinedButton(onClick = {
+                                        try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link))) }
+                                        catch (_: Exception) { bridgeMessage = "Cannot open this service on the device." }
+                                    }, modifier = Modifier.fillMaxWidth()) { Text(label) }
+                                }
+                                InfoCard("Transport status", SessionState.sessionTransports.value + ". Automatic starts permitted bridge transports, prioritizes the last observed method, skips failed local starts only after cleanup, and never falls back to direct Tor. Tor chooses among usable bridges. Reachability still requires device testing.")
                             }
-                            InfoCard("Transport status", SessionState.sessionTransports.value + ". Automatic starts permitted bridge transports, prioritizes the last observed method, skips failed local starts only after cleanup, and never falls back to direct Tor. Tor chooses among usable bridges. Reachability still requires device testing.")
                         }
                         Page.HEALTH -> {
                             InfoCard("Local health", status.detail)
@@ -585,11 +589,14 @@ class MainActivity : ComponentActivity() {
                         Page.SETTINGS -> {
                             var haptics by remember { mutableStateOf(prefs.getBoolean(HAPTICS_PREF, true)) }
                             var rotationOpen by rememberSaveable { mutableStateOf(false) }
+                            var blockAds by remember(settingsRevision) { mutableStateOf(prefs.getBoolean(NetworkPolicy.ADS_PREF, false)) }
                             ListGroup("Connection", listOf(
                                 GroupLink("Connection methods", BridgePolicy.label(bridgeMode)) { navigate(Page.BRIDGES) },
                                 GroupSwitch("Reconnect automatically", "After network changes or if the engine stops", autoReconnect, enabled = !status.active) {
                                     autoReconnect = it; prefs.edit().putBoolean(VeylVpnService.AUTO_RECONNECT, it).apply() },
-                                GroupLink("New circuit automatically", if (rotation == 0) "Off" else "Every $rotation minutes") { rotationOpen = !rotationOpen }
+                                GroupLink("New circuit automatically", if (rotation == 0) "Off" else "Every $rotation minutes") { rotationOpen = !rotationOpen },
+                                GroupSwitch("Block ads and trackers", if (status.active) "Applies on next connection" else "Built-in list of about 80,000 domains", blockAds) {
+                                    blockAds = it; prefs.edit().putBoolean(NetworkPolicy.ADS_PREF, it).apply() }
                             ))
                             if (rotationOpen) ListGroup(null, RotationPolicy.allowed.map { interval -> val row: @Composable () -> Unit = {
                                 Row(Modifier.fillMaxWidth().heightIn(min=52.dp).selectable(selected=rotation == interval,enabled=!status.active,role=Role.RadioButton,onClick={ rotation = interval; prefs.edit().putInt(RotationPolicy.PREF, interval).apply() }).padding(horizontal = 16.dp),verticalAlignment=Alignment.CenterVertically) {
@@ -618,7 +625,6 @@ class MainActivity : ComponentActivity() {
                             onWallpaper = { enabled -> wallpaperColors = enabled; prefs.edit().putBoolean(VeylThemePolicy.WALLPAPER_PREF, enabled).apply() })
                         Page.PROFILES -> ProfilesScreen(status.active, dirty || checking) { settingsRevision++ }
                         Page.NETWORK -> {
-                            InfoCard("Traffic capture", "Both IP families are routed to the test TUN. Explicitly excluded or non-selected apps and the engine UID use normal connectivity. Always-on/lockdown and crash recovery are not yet qualified.")
                             Text("DNS policy", fontWeight = FontWeight.SemiBold)
                             DnsMode.entries.forEach { mode ->
                                 Row(Modifier.fillMaxWidth().heightIn(min=48.dp).selectable(selected=dnsMode == mode,enabled=!status.active,role=Role.RadioButton,onClick={ dnsMode = mode; networkDirty = true }),verticalAlignment=Alignment.CenterVertically) {
@@ -628,9 +634,13 @@ class MainActivity : ComponentActivity() {
                             }
                             if (dnsMode == DnsMode.CUSTOM) OutlinedTextField(value = customDoh, onValueChange = { customDoh = it.take(512); networkDirty = true }, enabled = !status.active, label = { Text("HTTPS DNS endpoint") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                             Text("DoH modes send only virtual DNS requests through Tor. Other UDP is blocked; apps using their own DNS may not use this provider. Custom DoH requires an HTTPS hostname, port 443 and a valid path. Actual device DNS containment is not verified.", color = mutedColor)
-                            Text("Direct HTTPS host exceptions", fontWeight = FontWeight.SemiBold)
-                            OutlinedTextField(value = hostText, onValueChange = { hostText = it; networkDirty = true }, enabled = !status.active, label = { Text("Exact domain names, one per line") }, minLines = 3, maxLines = 8, modifier = Modifier.fillMaxWidth())
-                            Text("Optional, mapped DNS only. A listed hostname must match a readable initial TLS ClientHello before any direct DNS or public IPv4 TCP/443. Ambiguous, encrypted or fragmented hello is denied. Other ports, IP-only and unmatched requests stay on Tor. This is not URL/path isolation. Leave empty for privacy.", color = mutedColor)
+                            var networkAdvanced by rememberSaveable { mutableStateOf(hostText.isNotBlank()) }
+                            TextButton(onClick = { networkAdvanced = !networkAdvanced }) { Text(if (networkAdvanced) "Hide advanced" else "Advanced: website exceptions") }
+                            if (networkAdvanced) {
+                                Text("Direct HTTPS host exceptions", fontWeight = FontWeight.SemiBold)
+                                OutlinedTextField(value = hostText, onValueChange = { hostText = it; networkDirty = true }, enabled = !status.active, label = { Text("Exact domain names, one per line") }, minLines = 3, maxLines = 8, modifier = Modifier.fillMaxWidth())
+                                Text("Optional, mapped DNS only. A listed hostname must match a readable initial TLS ClientHello before any direct DNS or public IPv4 TCP/443. Ambiguous, encrypted or fragmented hello is denied. Other ports, IP-only and unmatched requests stay on Tor. This is not URL/path isolation. Leave empty for privacy.", color = mutedColor)
+                            }
                             Button(enabled = !status.active, onClick = {
                                 networkMessage = try {
                                     val policy = NetworkPolicy(dnsMode, NetworkPolicy.hosts(hostText), if (dnsMode == DnsMode.CUSTOM) customDoh.trim() else null)
@@ -646,7 +656,10 @@ class MainActivity : ComponentActivity() {
                             OutlinedButton(onClick = { runCatching { startActivity(Intent(android.provider.Settings.ACTION_VPN_SETTINGS)) } }, modifier = Modifier.fillMaxWidth()) { Text("Android Always-on / lockdown settings") }
                             Text("Android controls Always-on and lockdown. Use system-wide without direct exceptions for lockdown. Crash and process-death behavior still requires qualification.", color = mutedColor)
                             OutlinedButton(onClick = { navigate(Page.HELP) }, modifier = Modifier.fillMaxWidth()) { Text("Setup and troubleshooting") }
-                            InfoCard("Distribution", "Channel: ${BuildConfig.FLAVOR}. " + if (BuildConfig.PUBLIC_DISTRIBUTION) "Public release; device privacy and recovery not independently verified." else if (BuildConfig.QUALIFICATION_CANDIDATE) "Non-debuggable qualification candidate; not qualified for privacy." else if (BuildConfig.QUALIFIED_RELEASE) "Qualified release." else "Development build.")
+                            if (networkAdvanced) {
+                                InfoCard("Traffic capture", "Both IP families are routed to the test TUN. Explicitly excluded or non-selected apps and the engine UID use normal connectivity. Always-on/lockdown and crash recovery are not yet qualified.")
+                                InfoCard("Distribution", "Channel: ${BuildConfig.FLAVOR}. " + if (BuildConfig.PUBLIC_DISTRIBUTION) "Public release; device privacy and recovery not independently verified." else if (BuildConfig.QUALIFICATION_CANDIDATE) "Non-debuggable qualification candidate; not qualified for privacy." else if (BuildConfig.QUALIFIED_RELEASE) "Qualified release." else "Development build.")
+                            }
                         }
                         Page.UPDATES -> {
                             if (BuildConfig.FLAVOR == "github") {

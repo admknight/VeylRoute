@@ -27,7 +27,7 @@ import javax.net.ssl.SSLSocket
  * use direct public IPv4. Unknown IP/hostname never becomes an implicit bypass.
  * No third-party source code is copied.
  */
-class PolicyProxy(private val torPort: Int, private val policy: NetworkPolicy) : Closeable {
+class PolicyProxy(private val torPort: Int, private val policy: NetworkPolicy, private val adBlock: AdBlockList? = null) : Closeable {
     val username = UUID.randomUUID().toString().replace("-", "")
     val password = UUID.randomUUID().toString().replace("-", "")
     private val loop = InetAddress.getByAddress(byteArrayOf(127,0,0,1))
@@ -43,6 +43,8 @@ class PolicyProxy(private val torPort: Int, private val policy: NetworkPolicy) :
     private val tcpSlots = Semaphore(TCP_SLOTS)
     private val udpSlots = Semaphore(UDP_SLOTS)
     private val dnsCache = DnsCache()
+    /** Requests refused by the ad blocker during this forwarding session. */
+    val blockedCount = java.util.concurrent.atomic.AtomicInteger()
     companion object {
         const val HANDSHAKE_SLOTS = 40
         const val TCP_SLOTS = 128
@@ -153,6 +155,8 @@ class PolicyProxy(private val torPort: Int, private val policy: NetworkPolicy) :
     }
     private fun tcp(client: Socket, dest: Address) {
         val explicit = policy.direct(dest.name,dest.port)
+        // Ad/tracker domains are refused here (mapped DNS hands us the name). An explicit user exception wins.
+        if (!explicit && adBlock?.blocks(dest.name) == true) { respond(client,2); blockedCount.incrementAndGet(); return }
         val hello = if (explicit) {
             // A SOCKS client sends its TLS handshake after CONNECT succeeds.
             respond(client,0)
@@ -241,6 +245,7 @@ class PolicyProxy(private val torPort: Int, private val policy: NetworkPolicy) :
     }
     private fun doh(query: ByteArray): ByteArray {
         require(query.size in 12..4096 && query[2].toInt() and 128 == 0)
+        if (adBlock != null && adBlock.blocks(DnsCache.questionName(query))) { blockedCount.incrementAndGet(); return DnsCache.nxdomain(query) }
         dnsCache.get(query)?.let { return it }
         return dohNetwork(query).also { dnsCache.put(query, it) }
     }

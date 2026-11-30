@@ -413,7 +413,8 @@ class VeylVpnService : VpnService() {
             if (forwarding && lastPort != port) stopForwarding()
             if (!forwarding) {
                 val torPort = requireNotNull(port)
-                val proxy = if (networkPolicy.dns != DnsMode.MAPPED || networkPolicy.bypass.isNotEmpty()) PolicyProxy(torPort, networkPolicy) else null
+                val proxy = if (networkPolicy.dns != DnsMode.MAPPED || networkPolicy.bypass.isNotEmpty() || networkPolicy.blockAds)
+                    PolicyProxy(torPort, networkPolicy, if (networkPolicy.blockAds) AdBlockList.load(applicationContext) else null) else null
                 synchronized(nativeLock) {
                     if (stopping.get() || startupFailure != null) { proxy?.close(); return }
                     policyProxy = proxy
