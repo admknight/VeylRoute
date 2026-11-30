@@ -182,3 +182,20 @@ Android display branding is VeylRoute Nexus; package, logo, public identity and 
 Owner authorizes immediate public Android distribution and automatic publication for intended releases. Push a commit on `develop/android` with `[android release]` to run the complete build, signing, independent signature verification and GitHub publication pipeline. Routine `[android build]` pushes retain the encrypted qualification artifact. Update `platforms/android/version.properties` before each new release; use a higher semantic version and version code (advance code by at least three for the next debug, qualification and public builds). Public 1.0.0 uses code 10018. Public release uses the permanent production signer SHA-256 `163d97dfcad8290710547d8e854c0fec4e976d0c6a538212a03f88720956e424`; two existing signing secrets are unchanged. Existing releases and tags must not be overwritten; Android does not replace the Windows latest-release designation. No manual dispatch or additional approval is required by the workflow. Independent device/privacy, upgrade and native/transitive notice qualification remain outstanding until verified; public availability does not establish those claims. In-app and release-note warnings remain explicit. No unrelated desktop or Play publishing changes.
 
 </details>
+
+
+## Android 1.0.1 corrective release and distribution
+
+Version 1.0.1 (public build 10021) is the next intended Android release. The existing 1.0.0 remains the published baseline until the automatic release workflow succeeds. The new package keeps the existing application ID and production certificate, with no settings reset. All four APKs are complete standalone installers, not Android split-package components.
+
+| Device | Asset suffix |
+| --- | --- |
+| Modern ARM phones | `-arm64-v8a.apk` |
+| 32-bit ARM devices | `-armeabi-v7a.apk` |
+| Compatible Intel devices/emulators | `-x86_64.apk` |
+| Fallback / v1.0.0 updater | `.apk` (no ABI suffix) |
+
+Every release asset uses the prefix `VeylRoute-Nexus-Android-<version>`. The in-app updater chooses the first available compatible device ABI in Android's preference order, then the universal APK. All APKs are independently checked for exact package, version, native libraries, checksum and permanent signer. The new updater also checks archive architecture. A shared checksum manifest and identity JSON describe all four signed assets and their measured byte sizes. No old release is overwritten.
+
+1.0.1 corrects compact dashboard stacking, back navigation, responsive action rows and dialogs, spacing, selection controls and update feedback. Native libraries are compressed and code/resource shrinking uses conservative application and JNI keep rules. Android emulator rendering and navigation regressions must pass before release; physical-device privacy, connectivity, actual ARM runtime, accessibility coverage and signed upgrades still require independent testing. See the workflow UI evidence artifact for screenshots and test reports. The GitHub release page provides the actual publication status and download sizes.
+

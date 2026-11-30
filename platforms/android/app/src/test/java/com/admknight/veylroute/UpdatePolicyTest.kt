@@ -40,6 +40,25 @@ class UpdatePolicyTest {
         assertThrows(IllegalArgumentException::class.java) { UpdatePolicy.verifyIdentity("pkg",1,s,"pkg",2,"1.0.0",setOf("signer-b"),tag) }
         assertThrows(IllegalArgumentException::class.java) { UpdatePolicy.verifyIdentity("pkg",1,s,"pkg",2,"2.0.0",s,tag) }
     }
+    @Test fun selectsNativeAbiAndUniversalFallbackWithoutChangingVersion() {
+        val arm64=UpdatePolicy.assetName(tag,"arm64-v8a")
+        val arm=UpdatePolicy.assetName(tag,"armeabi-v7a")
+        val x64=UpdatePolicy.assetName(tag,"x86_64")
+        val names=listOf(name,arm64,arm,x64)
+        assertEquals(arm64,UpdatePolicy.selectAsset(tag,listOf("arm64-v8a","armeabi-v7a"),names))
+        assertEquals(arm,UpdatePolicy.selectAsset(tag,listOf("armeabi-v7a"),names))
+        assertEquals(x64,UpdatePolicy.selectAsset(tag,listOf("x86_64"),names))
+        assertEquals(name,UpdatePolicy.selectAsset(tag,listOf("arm64-v8a"),listOf(name)))
+        assertEquals(name,UpdatePolicy.selectAsset(tag,listOf("x86_64"),listOf(arm64,name)))
+        assertNull(UpdatePolicy.selectAsset(tag,listOf("riscv64"),names))
+        assertNull(UpdatePolicy.selectAsset(tag,listOf("x86_64"),listOf(arm64)))
+        assertThrows(IllegalArgumentException::class.java) { UpdatePolicy.selectAsset(tag,listOf("arm64-v8a"),listOf(arm64,arm64,name)) }
+        assertEquals(setOf("arm64-v8a"),UpdatePolicy.expectedAbis(tag,arm64))
+        assertEquals(UpdatePolicy.supportedAbis.toSet(),UpdatePolicy.expectedAbis(tag,name))
+        for (asset in names) UpdatePolicy.validateAsset(tag,asset,base+asset,hash,base+"SHA256SUMS-Android.txt")
+        val unsupported="VeylRoute-Nexus-Android-1.0.0-riscv64.apk"
+        assertThrows(IllegalArgumentException::class.java) { UpdatePolicy.validateAsset(tag,unsupported,base+unsupported,hash,base+"SHA256SUMS-Android.txt") }
+    }
     @Test fun numericVersionOrder() {
         assertTrue(UpdatePolicy.compare(UpdatePolicy.version("android-v1.10.0"),UpdatePolicy.version("android-v1.2.0")) > 0)
     }

@@ -9,6 +9,7 @@ def publicVersion = releaseVersion.getProperty('VERSION_NAME')
 def publicCode = releaseVersion.getProperty('VERSION_CODE').toInteger()
 if (!(publicVersion ==~ /[0-9]+\.[0-9]+\.[0-9]+/) || publicCode < 10018) throw new GradleException('Invalid Android version')
 def publicDistribution = providers.gradleProperty('androidPublicRelease').orNull == 'true'
+def abiSplits = providers.gradleProperty('androidAbiSplits').orNull == 'true'
 def qualifiedRelease = providers.gradleProperty('qualifiedAndroidRelease').orNull == 'true'
 def qualificationCandidate = providers.gradleProperty('androidQualificationCandidate').orNull == 'true'
 if (publicDistribution && (!qualificationCandidate || qualifiedRelease)) throw new GradleException('Public distribution requires unsigned candidate mode without privacy qualification')
@@ -39,7 +40,17 @@ android {
         buildConfigField 'boolean', 'QUALIFICATION_CANDIDATE', 'false'
         buildConfigField 'boolean', 'PUBLIC_DISTRIBUTION', 'false'
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
-        ndk { abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64' }
+        if (!abiSplits) { ndk { abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64' } }
+    }
+    if (abiSplits) {
+        splits {
+            abi {
+                enable true
+                reset()
+                include 'arm64-v8a', 'armeabi-v7a', 'x86_64'
+                universalApk true
+            }
+        }
     }
     flavorDimensions 'distribution'
     productFlavors {
@@ -63,6 +74,9 @@ android {
     buildTypes {
         release {
             debuggable false
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
             if (qualificationCandidate) buildConfigField 'boolean', 'QUALIFICATION_CANDIDATE', 'true'
             if (publicDistribution) buildConfigField 'boolean', 'PUBLIC_DISTRIBUTION', 'true'
             if (qualifiedRelease) {
@@ -71,6 +85,9 @@ android {
             }
         }
     }
+    // GitHub distributes a standalone APK: compress native libraries for download size.
+    // Android extracts the appropriate ABI at install time; all native engines remain packaged.
+    packaging { jniLibs { useLegacyPackaging = true } }
     sourceSets { main { assets.srcDirs += ['../licenses'] } }
     buildFeatures { compose true; buildConfig true }
     lint { abortOnError true }
@@ -94,6 +111,9 @@ dependencies {
     implementation 'com.netzarchitekten:IPtProxy:5.9.0'
     implementation files('libs/tor-android-0.4.9.17.1.aar', 'libs/hev-socks5-tunnel-2.19.3.aar')
     testImplementation 'junit:junit:4.13.2'
+    androidTestImplementation platform('androidx.compose:compose-bom:2026.09.00')
+    androidTestImplementation 'androidx.compose.ui:ui-test-junit4'
+    debugImplementation 'androidx.compose.ui:ui-test-manifest'
     androidTestImplementation 'androidx.test:runner:1.6.2'
     androidTestImplementation 'androidx.test.ext:junit:1.2.1'
 }

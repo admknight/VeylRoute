@@ -10,6 +10,7 @@ import androidx.core.content.FileProvider
 import java.io.File
 import java.net.URL
 import java.security.MessageDigest
+import java.util.zip.ZipFile
 import javax.net.ssl.HttpsURLConnection
 
 /** GitHub-only stable signed APK staging; no silent installation and no debug-to-release signing bypass. */
@@ -78,6 +79,16 @@ object VerifiedUpdate {
             return signatures.map { sig -> MessageDigest.getInstance("SHA-256").digest(sig.toByteArray()).joinToString("") { "%02x".format(it.toInt() and 255) } }.toSet()
         }
         UpdatePolicy.verifyIdentity(context.packageName,current.longVersionCode,signer(current),candidate.packageName,candidate.longVersionCode,candidate.versionName,signer(candidate),asset.tag)
+        // Verify the signed archive matches the declared standalone APK ABI, not just its filename.
+        val expectedAbis = UpdatePolicy.expectedAbis(asset.tag,asset.name)
+        check(android.os.Build.SUPPORTED_ABIS.any { it in expectedAbis })
+        ZipFile(file).use { zip ->
+            val abis = zip.entries().asSequence().map { it.name }.filter { it.startsWith("lib/") && it.endsWith(".so") }
+                .map { it.substringAfter("lib/").substringBefore('/') }.toSet()
+            check(abis == expectedAbis) { "APK architecture mismatch" }
+            for (abi in abis) for (lib in listOf("libtor.so","libhev-socks5-tunnel.so","libgojni.so"))
+                check(zip.getEntry("lib/$abi/$lib") != null)
+        }
     }
     @Synchronized fun stage(context: Context, asset: Asset): File {
         eligible(context)

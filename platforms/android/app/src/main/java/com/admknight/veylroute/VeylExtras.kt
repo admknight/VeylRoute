@@ -76,15 +76,15 @@ private val privacyTips = listOf(
     "A Tor exit check is not a complete leak test. Review diagnostics and Android VPN lockdown settings."
 )
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable internal fun PrivacyTips() {
     var index by remember { mutableIntStateOf(0) }
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Privacy tip", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             Text(privacyTips[index])
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.SpaceBetween, verticalArrangement=Arrangement.spacedBy(4.dp)) {
                 Text((index + 1).toString() + " / " + privacyTips.size, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.weight(1f))
                 TextButton(onClick = { index = (index + 1) % privacyTips.size }) { Text("Another tip") }
             }
         }

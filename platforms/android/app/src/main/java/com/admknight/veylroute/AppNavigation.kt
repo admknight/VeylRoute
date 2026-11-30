@@ -8,6 +8,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.key
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -33,15 +34,14 @@ internal enum class Page(val title: String, val tab: RootTab) {
     } }
 }
 
-@Composable internal fun VeylHeader(page: Page, navigate: (Page) -> Unit) {
-    BackHandler(enabled = page != page.parent()) { navigate(page.parent()) }
+@Composable internal fun VeylHeader(page: Page, onBack: (() -> Unit)?) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (page != page.parent()) TextButton(onClick = { navigate(page.parent()) }) { Text("Back") }
+        if (onBack != null) TextButton(onClick = onBack, modifier = Modifier.testTag("page_back")) { Text("Back") }
         else Image(painterResource(R.drawable.veylroute_mark), "VeylRoute Nexus logo", Modifier.size(40.dp))
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
-            Text("VeylRoute Nexus", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            Text("Version ${BuildConfig.VERSION_NAME}", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
+            Text(if (onBack != null) page.title else "VeylRoute Nexus", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            if (onBack == null) Text("Version ${BuildConfig.VERSION_NAME}", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
         }
 
     }
@@ -51,14 +51,15 @@ internal enum class Page(val title: String, val tab: RootTab) {
     NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer, tonalElevation = 0.dp, windowInsets = WindowInsets(0,0,0,0)) {
         RootTab.entries.forEach { tab ->
             NavigationBarItem(selected = page.tab == tab, onClick = { navigate(Page.root(tab)) },
-                icon = { NavIcon(tab) }, label = { Text(tab.title, maxLines = 2) }, alwaysShowLabel = true)
+                icon = { NavIcon(tab) }, label = { Text(tab.title, maxLines = 2) }, alwaysShowLabel = true, modifier = Modifier.testTag("nav_${tab.name}"))
         }
     }
 }
 
 /** Reflows from bottom navigation to a side rail; all pages remain scrollable. */
-@Composable internal fun AdaptiveShell(page: Page, navigate: (Page) -> Unit,
+@Composable internal fun AdaptiveShell(page: Page, navigate: (Page) -> Unit, onBack: (() -> Unit)?,
     content: @Composable (listHeight: Dp, windowHeight: Dp) -> Unit) {
+    BackHandler(enabled = onBack != null) { onBack?.invoke() }
     val scroll = key(page) { rememberScrollState() }
     val density = LocalDensity.current
     val fontScale = density.fontScale
@@ -68,21 +69,24 @@ internal enum class Page(val title: String, val tab: RootTab) {
         val padding = AdaptiveLayoutPolicy.pagePadding(maxWidth.value).dp
         val listHeight = AdaptiveLayoutPolicy.listHeight(maxHeight.value).dp
         val windowHeight = maxHeight
+        val scrollHeader = keyboardVisible || maxHeight < 440.dp || (fontScale >= 1.5f && maxHeight < 560.dp)
         Row(Modifier.fillMaxSize()) {
             if (rail) {
                 NavigationRail(containerColor = MaterialTheme.colorScheme.surfaceContainer,
                     windowInsets = WindowInsets(0,0,0,0)) {
                     RootTab.entries.forEach { tab ->
                         NavigationRailItem(selected = page.tab == tab, onClick = { navigate(Page.root(tab)) },
-                            icon = { NavIcon(tab) }, label = { Text(tab.title, maxLines = 2) }, alwaysShowLabel = true)
+                            icon = { NavIcon(tab) }, label = { Text(tab.title, maxLines = 2) }, alwaysShowLabel = true, modifier = Modifier.testTag("nav_${tab.name}"))
                     }
                 }
             }
             Column(Modifier.weight(1f).fillMaxHeight()) {
-                VeylHeader(page, navigate)
+                if (!scrollHeader) VeylHeader(page, onBack)
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
                     Column(Modifier.widthIn(max = AdaptiveLayoutPolicy.contentMaxWidth(page == Page.HOME).dp)
-                        .fillMaxWidth().fillMaxHeight().verticalScroll(scroll).padding(horizontal = padding, vertical = 12.dp)) {
+                        .fillMaxWidth().fillMaxHeight().verticalScroll(scroll).padding(horizontal = padding, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        if (scrollHeader) VeylHeader(page, onBack)
                         content(listHeight, windowHeight)
                     }
                 }
@@ -124,7 +128,7 @@ internal enum class Page(val title: String, val tab: RootTab) {
 }
 
 @Composable internal fun SettingsLink(title: String, detail: String, onClick: () -> Unit) {
-    OutlinedCard(onClick = onClick, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large) {
+    OutlinedCard(onClick = onClick, modifier = Modifier.fillMaxWidth().testTag("link_$title"), shape = MaterialTheme.shapes.large) {
         Row(Modifier.heightIn(min = 64.dp).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(title, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleMedium)
@@ -133,5 +137,10 @@ internal enum class Page(val title: String, val tab: RootTab) {
             Text("›", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
         }
     }
-    Spacer(Modifier.height(8.dp))
+}
+
+@Composable internal fun DialogBody(message: String) {
+    Column(Modifier.fillMaxWidth().heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
+        Text(message)
+    }
 }

@@ -31,6 +31,7 @@ private fun readPortable(context: Context, uri: Uri): String {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable internal fun ProfilesScreen(active: Boolean, dirty: Boolean, onApplied: () -> Unit) {
     val context=LocalContext.current
     val scope=rememberCoroutineScope()
@@ -76,7 +77,7 @@ private fun readPortable(context: Context, uri: Uri): String {
         ElevatedCard(Modifier.fillMaxWidth().padding(vertical=4.dp)) {
             Column(Modifier.padding(12.dp)) {
                 Text(n,style=MaterialTheme.typography.titleMedium)
-                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End) {
+                FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End,verticalArrangement=Arrangement.spacedBy(4.dp)) {
                     TextButton(enabled=canEdit,onClick={
                         busy=true
                         scope.launch { try { pending=n to withContext(Dispatchers.IO) { ProfileStore.load(context,n) } }
@@ -99,7 +100,7 @@ private fun readPortable(context: Context, uri: Uri): String {
     if(busy) LinearProgressIndicator(Modifier.fillMaxWidth())
     if(notice.isNotEmpty()) Text(notice,color=MaterialTheme.colorScheme.onSurfaceVariant)
     pending?.let { (title,snapshot) ->
-        AlertDialog(onDismissRequest={pending=null},title={Text("Apply $title?")},text={Text(snapshot.summary()+"\n\nThis replaces saved connection preferences. Private bridge lines are stored only in the encrypted local store.")},confirmButton={
+        AlertDialog(onDismissRequest={pending=null},title={Text("Apply $title?")},text={DialogBody(snapshot.summary()+"\n\nThis replaces saved connection preferences. Private bridge lines are stored only in the encrypted local store.")},confirmButton={
             TextButton(enabled=!active && !busy,onClick={
                 try { ConnectionSettings.apply(context,snapshot);pending=null;notice="Applied.";onApplied() }
                 catch(_:Exception) { pending=null;notice="Apply failed. Verify saved settings, apps, bridges and routing policy before connecting." }
@@ -107,7 +108,7 @@ private fun readPortable(context: Context, uri: Uri): String {
         },dismissButton={TextButton(onClick={pending=null}){Text("Cancel")}})
     }
     delete?.let { n ->
-        AlertDialog(onDismissRequest={delete=null},title={Text("Delete profile?")},text={Text(n)},confirmButton={TextButton(enabled=!active,onClick={
+        AlertDialog(onDismissRequest={delete=null},title={Text("Delete profile?")},text={DialogBody(n)},confirmButton={TextButton(enabled=!active,onClick={
             try { ProfileStore.remove(context,n);names=ProfileStore.names(context);notice="Profile deleted." } catch(_:Exception) {notice="Could not delete profile."};delete=null
         }){Text("Delete")}},dismissButton={TextButton(onClick={delete=null}){Text("Cancel")}})
     }

@@ -20,7 +20,7 @@ jobs:
   android:
     if: github.event_name != 'push' || github.ref != 'refs/heads/develop/android' || (contains(github.event.head_commit.message, '[android build]') || contains(github.event.head_commit.message, '[android release]'))
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 55
     outputs:
       version: ${{ steps.version.outputs.version }}
       code: ${{ steps.version.outputs.code }}
@@ -95,18 +95,65 @@ jobs:
             SHA256SUMS-Android-dev.txt
           if-no-files-found: error
 
+      - name: Render Android screens and run overlap/navigation regression tests
+        if: github.repository_id == '1463968322' && github.ref == 'refs/heads/develop/android'
+        shell: bash
+        run: bash platforms/android/tools/test_ui.sh
+      - uses: actions/upload-artifact@v4
+        if: always() && github.repository_id == '1463968322' && github.ref == 'refs/heads/develop/android'
+        with:
+          name: VeylRoute-Android-UI-evidence
+          path: |
+            platforms/android/ui-evidence/
+            platforms/android/app/build/reports/androidTests/
+            platforms/android/app/build/outputs/androidTest-results/
+          if-no-files-found: warn
+
       - name: Build non-debuggable unsigned qualification candidate
         if: github.repository_id == '1463968322' && github.ref == 'refs/heads/develop/android' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         working-directory: platforms/android
         # AGP 9 defaults host unit tests to the tested (debug) build type only.
-        run: gradle --no-daemon -Pandroid.onlyEnableUnitTestForTheTestedBuildType=false -PandroidQualificationCandidate=true -PandroidPublicRelease="$ANDROID_PUBLIC" :app:testGithubReleaseUnitTest :app:assembleGithubRelease
+        run: gradle --no-daemon -Pandroid.onlyEnableUnitTestForTheTestedBuildType=false -PandroidQualificationCandidate=true -PandroidPublicRelease="$ANDROID_PUBLIC" -PandroidAbiSplits="$ANDROID_PUBLIC" :app:testGithubReleaseUnitTest :app:assembleGithubRelease
       - name: Verify qualification candidate package and manifest
         if: github.repository_id == '1463968322' && github.ref == 'refs/heads/develop/android' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         shell: bash
         run: |
           set -euo pipefail
-          apk="$(find platforms/android/app/build/outputs/apk/github/release -type f -name '*-unsigned.apk' | head -n 1)"
-          test -s "$apk"
+          mkdir -p unsigned-candidate
+          python3 - <<'PY'
+          import os, pathlib, shutil, zipfile, hashlib
+          version = os.environ['ANDROID_VERSION']
+          public = os.environ['ANDROID_PUBLIC'] == 'true'
+          supported = frozenset(('arm64-v8a','armeabi-v7a','x86_64'))
+          expected = {supported: ''} if not public else {supported: '', **{frozenset((abi,)): '-'+abi for abi in supported}}
+          found = {}
+          for apk in pathlib.Path('platforms/android/app/build/outputs/apk/github/release').rglob('*.apk'):
+              with zipfile.ZipFile(apk) as z:
+                  names = set(z.namelist())
+                  abis = frozenset(n.split('/')[1] for n in names if n.startswith('lib/') and n.endswith('.so'))
+                  assert abis in expected and abis not in found, (apk, abis)
+                  for abi in abis:
+                      for lib in ('libtor.so','libhev-socks5-tunnel.so','libgojni.so'):
+                          name = f'lib/{abi}/{lib}'
+                          assert name in names and z.getinfo(name).file_size > 0, name
+                  for name, size, sha in [('geoip',9895356,'268ae8a544cd6175f2a8aa5501bcbe191ec47562'),('geoip6',16342488,'8771aa3058e386d645113da537a394231e5a191b')]:
+                      data = z.read('assets/tor-geoip/'+name)
+                      assert len(data)==size and hashlib.sha1(('blob %d\x00'%size).encode()+data).hexdigest()==sha, name
+                  # Native entries must use deflate compression in the download APK.
+                  assert all(z.getinfo(n).compress_type == zipfile.ZIP_DEFLATED for n in names if n.startswith('lib/') and n.endswith('.so'))
+              suffix = expected[abis] if public else '-qualification-unsigned'
+              dest = pathlib.Path('unsigned-candidate') / f'VeylRoute-Nexus-Android-{version}{suffix}.apk'
+              shutil.copyfile(apk, dest)
+              found[abis] = dest
+          assert set(found) == set(expected), (set(found),set(expected))
+          if public:
+              universal = found[supported].stat().st_size
+              if version == '1.0.1': assert universal < 130734920, 'Universal APK did not improve on v1.0.0'
+              assert all(found[frozenset((abi,))].stat().st_size < universal for abi in supported)
+          for abis, apk in found.items():
+              print(apk.name, sorted(abis), apk.stat().st_size, 'bytes')
+          PY
+          for apk in unsigned-candidate/*.apk; do
           sdk="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
           aapt2="$(find "$sdk/build-tools" -type f -name aapt2 | sort -V | tail -n 1)"
           "$aapt2" dump badging "$apk" > candidate-badging.txt
@@ -115,11 +162,6 @@ jobs:
           grep -F "versionName='$ANDROID_VERSION'" candidate-badging.txt
           grep -Fx "application-label:'VeylRoute Nexus'" candidate-badging.txt
           if grep -q '^application-debuggable' candidate-badging.txt; then echo "::error::Candidate is debuggable"; exit 1; fi
-          for abi in arm64-v8a armeabi-v7a x86_64; do
-            for lib in libtor.so libhev-socks5-tunnel.so libgojni.so; do unzip -Z1 "$apk" | grep -Fx "lib/$abi/$lib"; done
-          done
-          unzip -Z1 "$apk" | grep -Fx assets/tor-geoip/geoip
-          unzip -Z1 "$apk" | grep -Fx assets/tor-geoip/geoip6
           sdk="$ANDROID_HOME"
           analyzer="$sdk/cmdline-tools/latest/bin/apkanalyzer"
           test -x "$analyzer"
@@ -132,6 +174,7 @@ jobs:
           package = root.attrib['package']
           app = root.find('application')
           assert package == 'com.admknight.veylroute'
+          assert not root.get('split'), 'Standalone APK must not require other splits'
           assert app is not None
           def service(name):
               names = {name, package+name} if name.startswith('.') else {name}
@@ -148,8 +191,7 @@ jobs:
           assert any(x.get(a+'name') == 'android.permission.POST_NOTIFICATIONS' for x in root.findall('uses-permission')), 'Notification permission missing'
           print('Packaged manifest: isolated private native engine, protected VPN owner, notification permission verified.')
           PY
-          mkdir -p unsigned-candidate
-          cp "$apk" unsigned-candidate/VeylRoute-Nexus-Android-${ANDROID_VERSION}-qualification-unsigned.apk
+          done
           (cd unsigned-candidate && sha256sum *.apk > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         if: github.repository_id == '1463968322' && github.ref == 'refs/heads/develop/android' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
@@ -163,7 +205,7 @@ jobs:
     needs: android
     if: github.repository_id == '1463968322' && github.ref == 'refs/heads/develop/android' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (contains(github.event.head_commit.message, '[android build]') || contains(github.event.head_commit.message, '[android release]'))))
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     env:
       ANDROID_VERSION: ${{ needs.android.outputs.version }}
       ANDROID_BUILD_CODE: ${{ needs.android.outputs.code }}
@@ -220,17 +262,18 @@ jobs:
           signer="$(find "$sdk/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           aapt2="$(dirname "$signer")/aapt2"
           test -x "$signer" && test -x "$aapt2"
-          input="unsigned-input/VeylRoute-Nexus-Android-${ANDROID_VERSION}-qualification-unsigned.apk"
           (cd unsigned-input && sha256sum -c SHA256SUMS.txt)
+          mkdir "$work/payload"
+          count=0
+          for input in unsigned-input/*.apk; do
+          count=$((count + 1))
           "$aapt2" dump badging "$input" > "$work/input.txt"
           if grep -q '^application-debuggable' "$work/input.txt"; then exit 1; fi
-          mkdir "$work/payload"
           output="$work/payload/VeylRoute-Nexus-Android-${ANDROID_VERSION}-qualification-GitHub.apk"
-          if [[ "$ANDROID_PUBLIC" == true ]]; then output="$work/payload/VeylRoute-Nexus-Android-${ANDROID_VERSION}.apk"; fi
+          if [[ "$ANDROID_PUBLIC" == true ]]; then output="$work/payload/$(basename "$input")"; fi
           "$signer" sign --ks "$work/production.p12" --ks-type PKCS12 --ks-key-alias veylroute-production \
             --ks-pass env:STORE_PASSWORD --key-pass env:STORE_PASSWORD --v1-signing-enabled false \
             --v2-signing-enabled true --v3-signing-enabled true --out "$output" "$input"
-          unset STORE_PASSWORD
           # Newer Build Tools use scheme-specific signer labels; compare the actual DER certificate instead.
           "$signer" verify --verbose --print-certs-pem --min-sdk-version 29 "$output" > "$work/signer.txt"
           python3 - "$work/signer.txt" "$work/production.der" <<'PY'
@@ -259,13 +302,37 @@ jobs:
           [[ "$before" == "$after" && "$after" == *"name='com.admknight.veylroute'"* && "$after" == *"versionCode='$ANDROID_BUILD_CODE'"* && "$after" == *"versionName='$ANDROID_VERSION'"* ]] || exit 1
           if grep -q '^application-debuggable' "$work/output.txt"; then exit 1; fi
           grep -Fx "application-label:'VeylRoute Nexus'" "$work/output.txt"
-          printf '%s\nSHA-256 certificate: %s\nCommit: %s\n' "$after" "$expected" "$GITHUB_SHA" > "$work/payload/IDENTITY.txt"
+          printf '%s\nSHA-256 certificate: %s\nCommit: %s\n' "$after" "$expected" "$GITHUB_SHA" >> "$work/payload/IDENTITY.txt"
+          done
+          unset STORE_PASSWORD
+          if [[ "$ANDROID_PUBLIC" == true ]]; then [[ "$count" -eq 4 ]]; else [[ "$count" -eq 1 ]]; fi
           if [[ "$ANDROID_PUBLIC" == true ]]; then
             mkdir -p public-output
-            cp "$output" public-output/
+            cp "$work/payload/"*.apk public-output/
             (cd public-output && sha256sum *.apk > SHA256SUMS-Android.txt)
             jq -n --arg version "$ANDROID_VERSION" --argjson code "$ANDROID_BUILD_CODE" --arg signer "$expected" --arg commit "$GITHUB_SHA" '{versionName:$version,versionCode:$code,certificateSha256:$signer,commit:$commit,devicePrivacyVerified:false}' > public-output/ANDROID-IDENTITY.json
-            echo "Verified public APK produced; runtime privacy qualification is outstanding." >> "$GITHUB_STEP_SUMMARY"
+            python3 - <<'PY'
+          import json, pathlib, zipfile
+          root=pathlib.Path('public-output')
+          identity=root/'ANDROID-IDENTITY.json'
+          data=json.loads(identity.read_text())
+          data['apkSizes']={p.name:p.stat().st_size for p in sorted(root.glob('*.apk'))}
+          identity.write_text(json.dumps(data,indent=2)+'\n')
+          for p in sorted(root.glob('*.apk')):
+              with zipfile.ZipFile(p) as z:
+                  groups={}
+                  for entry in z.infolist():
+                      group='/'.join(entry.filename.split('/')[:2]) if entry.filename.startswith('lib/') else entry.filename.split('/')[0]
+                      groups[group]=groups.get(group,0)+entry.compress_size
+                  print(p.name, p.stat().st_size, 'bytes', json.dumps(groups,sort_keys=True))
+          PY
+            {
+              echo "### Signed Android APKs"
+              echo '| APK | Bytes |'
+              echo '| --- | ---: |'
+              for apk in public-output/*.apk; do printf '| %s | %s |\n' "$(basename "$apk")" "$(stat -c %s "$apk")"; done
+              echo "Device privacy and recovery qualification remain outstanding."
+            } >> "$GITHUB_STEP_SUMMARY"
           else
             printf '%s\n' 'Production-signed qualification candidate only. Privacy and restricted-network behavior not qualified. Not a stable release.' > "$work/payload/QUALIFICATION-ONLY.txt"
             (cd "$work/payload" && sha256sum *.apk > SHA256SUMS.txt)
@@ -317,16 +384,35 @@ jobs:
           set -euo pipefail
           [[ "$ANDROID_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$ANDROID_BUILD_CODE" =~ ^[0-9]+$ && "$ANDROID_BUILD_CODE" -ge 10018 ]]
           cd public-input
-          apk="VeylRoute-Nexus-Android-${ANDROID_VERSION}.apk"
-          [[ "$(find . -maxdepth 1 -type f | wc -l)" -eq 3 ]]
-          [[ "$(wc -l < SHA256SUMS-Android.txt)" -eq 1 ]]
+          prefix="VeylRoute-Nexus-Android-${ANDROID_VERSION}"
+          [[ "$(find . -maxdepth 1 -type f | wc -l)" -eq 6 ]]
+          [[ "$(wc -l < SHA256SUMS-Android.txt)" -eq 4 ]]
           sha256sum -c SHA256SUMS-Android.txt
-          [[ "$(sha256sum "$apk")" == "$(cat SHA256SUMS-Android.txt)" ]]
+          diff -u <(sha256sum *.apk | sort) <(sort SHA256SUMS-Android.txt)
+          python3 - <<'PY'
+          import os, pathlib, zipfile, json
+          prefix='VeylRoute-Nexus-Android-'+os.environ['ANDROID_VERSION']
+          abis={'arm64-v8a','armeabi-v7a','x86_64'}
+          expected={prefix+'.apk':abis}
+          expected.update({prefix+'-'+abi+'.apk':{abi} for abi in abis})
+          assert {p.name for p in pathlib.Path('.').glob('*.apk')} == set(expected)
+          sizes=json.loads(pathlib.Path('ANDROID-IDENTITY.json').read_text())['apkSizes']
+          assert sizes == {name:pathlib.Path(name).stat().st_size for name in expected}
+          if os.environ['ANDROID_VERSION']=='1.0.1': assert sizes[prefix+'.apk'] < 130734920
+          for name, required in expected.items():
+              with zipfile.ZipFile(name) as z:
+                  names=set(z.namelist())
+                  assert {n.split('/')[1] for n in names if n.startswith('lib/') and n.endswith('.so')} == required
+                  assert all('lib/'+abi+'/'+lib in names for abi in required for lib in ('libtor.so','libhev-socks5-tunnel.so','libgojni.so'))
+                  assert {'assets/tor-geoip/geoip','assets/tor-geoip/geoip6'} <= names
+              if len(required)==1: assert sizes[name]<sizes[prefix+'.apk']
+          PY
           jq -e --arg v "$ANDROID_VERSION" --argjson c "$ANDROID_BUILD_CODE" --arg sha "$GITHUB_SHA" '.versionName==$v and .versionCode==$c and .certificateSha256=="163d97dfcad8290710547d8e854c0fec4e976d0c6a538212a03f88720956e424" and .commit==$sha and .devicePrivacyVerified==false' ANDROID-IDENTITY.json > /dev/null
           sdk="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
           signer="$(find "$sdk/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           aapt2="$(dirname "$signer")/aapt2"
           test -x "$signer" && test -x "$aapt2"
+          for apk in "$prefix".apk "$prefix"-arm64-v8a.apk "$prefix"-armeabi-v7a.apk "$prefix"-x86_64.apk; do
           "$signer" verify --verbose --print-certs-pem --min-sdk-version 29 "$apk" > "$RUNNER_TEMP/signer.txt"
           python3 - "$RUNNER_TEMP/signer.txt" <<'PY'
           import base64, hashlib, pathlib, re, sys
@@ -340,6 +426,7 @@ jobs:
           grep -F "package: name='com.admknight.veylroute' versionCode='$ANDROID_BUILD_CODE' versionName='$ANDROID_VERSION'" "$RUNNER_TEMP/public-badging.txt"
           grep -Fx "application-label:'VeylRoute Nexus'" "$RUNNER_TEMP/public-badging.txt"
           if grep -q '^application-debuggable' "$RUNNER_TEMP/public-badging.txt"; then exit 1; fi
+          done
       - name: Publish versioned release without overwriting previous assets
         shell: bash
         run: |
@@ -374,15 +461,22 @@ jobs:
           cat > "$RUNNER_TEMP/android-release-notes.md" <<EOF
           VeylRoute Nexus $ANDROID_VERSION for Android 10 and later (ARM64, ARMv7 and x86-64). Public distribution uses the permanent verified production signer.
           
-          Download the APK and SHA256SUMS-Android.txt; install through Android's package installer. Keep a backup of settings before replacing a differently signed development build.
+          Choose the arm64-v8a APK for most modern phones, armeabi-v7a for older 32-bit ARM phones, x86_64 for compatible Intel devices/emulators, or the universal APK (no architecture suffix) if unsure. Every APK is standalone, signed with the same key, and has the same package and version. Existing 1.0.0 updaters can use the universal filename; 1.0.1 and later select the compatible native architecture automatically.
           
-          Automated unit tests, packaging, native dependency checks and production signing passed for this source commit: $GITHUB_SHA. Device connection, DNS/IPv6 containment, restricted-network reachability, recovery, upgrade behavior and complete transitive/native notice verification have not been independently qualified. Do not rely on this app for sensitive activity or assume leak-free protection. See platforms/android/DEVICE-ACCEPTANCE.md and the in-app warnings.
+          For 1.0.1: corrected compact Home layout overlap and scrolling, improved navigation, cards, selection controls and dialogs, compressed native libraries and enabled guarded code/resource shrinking. See source and test records for details.
+          
+          Verify the selected APK using SHA256SUMS-Android.txt; install through Android's package installer. Keep a backup of settings before replacing a differently signed development build.
+          
+          APK download sizes (bytes):
+          $(jq -r '.apkSizes | to_entries[] | "- "+.key+": "+(.value|tostring)' public-input/ANDROID-IDENTITY.json)
+          
+          Automated unit tests, Android emulator dashboard/navigation tests, packaging, native dependency checks and production signing passed for this source commit: $GITHUB_SHA. Device connection, DNS/IPv6 containment, restricted-network reachability, recovery, upgrade behavior and complete transitive/native notice verification have not been independently qualified. Do not rely on this app for sensitive activity or assume leak-free protection. See platforms/android/DEVICE-ACCEPTANCE.md and the in-app warnings.
           
           This is a public versioned release, not a claim of verified privacy or a Google Play release. Windows and Linux releases are unaffected.
           EOF
-          gh release create "$tag" "public-input/VeylRoute-Nexus-Android-${ANDROID_VERSION}.apk" public-input/SHA256SUMS-Android.txt public-input/ANDROID-IDENTITY.json --target "$GITHUB_SHA" --title "VeylRoute Nexus Android $ANDROID_VERSION" --notes-file "$RUNNER_TEMP/android-release-notes.md" --latest=false --draft
+          gh release create "$tag" public-input/*.apk public-input/SHA256SUMS-Android.txt public-input/ANDROID-IDENTITY.json --target "$GITHUB_SHA" --title "VeylRoute Nexus Android $ANDROID_VERSION" --notes-file "$RUNNER_TEMP/android-release-notes.md" --latest=false --draft
           gh release view "$tag" --json isDraft,assets --jq 'select(.isDraft == true) | [.assets[].name] | sort | .[]' > "$RUNNER_TEMP/release-assets.txt"
-          printf '%s\n' ANDROID-IDENTITY.json SHA256SUMS-Android.txt "VeylRoute-Nexus-Android-${ANDROID_VERSION}.apk" | sort > "$RUNNER_TEMP/expected-assets.txt"
+          (cd public-input && printf '%s\n' ANDROID-IDENTITY.json SHA256SUMS-Android.txt *.apk | sort) > "$RUNNER_TEMP/expected-assets.txt"
           diff -u "$RUNNER_TEMP/expected-assets.txt" "$RUNNER_TEMP/release-assets.txt"
           gh release edit "$tag" --draft=false --latest=false
           gh release view "$tag" --json url,tagName,isDraft,isPrerelease,assets --jq '{url,tagName,isDraft,isPrerelease,assets:[.assets[].name]}'

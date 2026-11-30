@@ -8,6 +8,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -41,7 +42,7 @@ import java.util.Locale
     val powerSize = AdaptiveLayoutPolicy.powerSize(maxWidth.value, windowHeight.value).dp
     val split = AdaptiveLayoutPolicy.splitDashboard(maxWidth.value, LocalDensity.current.fontScale)
     val connection: @Composable () -> Unit = {
-    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxWidth().testTag("home_connection"), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(title, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.headlineSmall, textAlign=TextAlign.Center)
         Text(if (status.active) String.format(Locale.ROOT,"%02d:%02d:%02d",elapsed/3600,(elapsed/60)%60,elapsed%60) else if (canConnect) "Tap Connect to get started" else "Check your settings",color=MaterialTheme.colorScheme.onSurfaceVariant)
         val recovering = status.phase == Phase.BLOCKED &&
@@ -49,7 +50,7 @@ import java.util.Locale
         ConnectionPowerRing(status.phase, recovering, powerSize) {
         Button(onClick = if (status.active) stop else connect,
             enabled = if (status.active) status.phase != Phase.STOPPING else canConnect,
-            modifier = Modifier.size(powerSize - 12.dp).semantics { contentDescription = control }, shape = CircleShape, contentPadding=PaddingValues(0.dp)) {
+            modifier = Modifier.size(powerSize - 12.dp).testTag("home_power").semantics { contentDescription = control }, shape = CircleShape, contentPadding=PaddingValues(0.dp)) {
             val color = LocalContentColor.current
             Canvas(Modifier.size(powerSize * .44f)) {
                 val w = size.minDimension
@@ -75,6 +76,7 @@ import java.util.Locale
     }
     }
     val details: @Composable () -> Unit = {
+    Column(Modifier.fillMaxWidth().testTag("home_details"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
     SettingsLink("Connection method", if(status.active) SessionState.sessionTransports.value else method) { navigate(Page.BRIDGES) }
     SettingsLink("Exit location", if(status.active) SessionState.sessionExits.value else countries) { navigate(Page.EXITS) }
     SettingsLink("Routing",routing) { navigate(Page.APPS) }
@@ -86,10 +88,9 @@ import java.util.Locale
             OutlinedButton(onClick=newCircuit,enabled=status.phase==Phase.TEST_ROUTING,modifier=Modifier.fillMaxWidth()) { Text("Request new circuit") }
         }
     }
-    Spacer(Modifier.height(12.dp))
     SessionTrafficCard(status.active, SessionState.traffic.value)
-    if (status.active) Spacer(Modifier.height(12.dp))
     SettingsLink("Privacy and diagnostics", "DNS / IPv6 containment and recovery require independent qualification.") { navigate(Page.HEALTH) }
+    }
     }
     if (split) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
@@ -97,19 +98,26 @@ import java.util.Locale
             Column(Modifier.weight(1f)) { details() }
         }
     } else {
-        connection()
-        Spacer(Modifier.height(20.dp))
-        details()
+        // BoxWithConstraints measures its children as a stack. Give compact mode one vertical child.
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+            connection()
+            details()
+        }
     }
     }
     if (!BuildConfig.QUALIFIED_RELEASE) Text(if (BuildConfig.PUBLIC_DISTRIBUTION) "Device privacy and recovery not independently verified. Do not rely on this app for sensitive activity. Tor does not support every kind of network traffic." else "Test build only. Do not rely on it for privacy. Tor does not support every kind of network traffic.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 @Composable internal fun ActivityLog(events: List<String>, copy: () -> Unit) {
-    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-        Text("Activity",fontWeight=FontWeight.SemiBold,modifier=Modifier.weight(1f))
-        TextButton(onClick=copy,enabled=events.isNotEmpty()) { Text("Copy log") }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Activity",fontWeight=FontWeight.SemiBold,modifier=Modifier.weight(1f))
+            TextButton(onClick=copy,enabled=events.isNotEmpty(),modifier=Modifier.weight(1f)) { Text("Copy log") }
+        }
+        if (events.isEmpty()) Text("No activity yet.",style=MaterialTheme.typography.bodySmall)
+        else events.forEachIndexed { index, event ->
+            if (index > 0) HorizontalDivider()
+            Text(event, color=MaterialTheme.colorScheme.onSurfaceVariant, style=MaterialTheme.typography.bodySmall)
+        }
     }
-    if (events.isEmpty()) Text("No activity yet.",style=MaterialTheme.typography.bodySmall)
-    else events.forEach { Text(it,color=MaterialTheme.colorScheme.onSurfaceVariant,style=MaterialTheme.typography.bodySmall) }
 }

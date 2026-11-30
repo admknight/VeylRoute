@@ -24,7 +24,7 @@ class QuickConnectTile : TileService() {
             state = if (phase == Phase.STOPPING) Tile.STATE_UNAVAILABLE else if (phase in setOf(Phase.STARTING, Phase.TEST_ROUTING, Phase.BLOCKED)) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
             label = "VeylRoute Nexus"
             subtitle = when (phase) {
-                Phase.STARTING -> "Connecting"; Phase.TEST_ROUTING -> "Tor routing (test)"
+                Phase.STARTING -> "Connecting"; Phase.TEST_ROUTING -> if (BuildConfig.PUBLIC_DISTRIBUTION || BuildConfig.QUALIFIED_RELEASE) "Tor ready" else "Tor routing (test)"
                 Phase.BLOCKED -> "Blocked"; Phase.STOPPING -> "Stopping"
                 Phase.ERROR -> "Error"; Phase.IDLE -> "Disconnected"
             }

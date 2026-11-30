@@ -80,14 +80,24 @@ object ControlChecks {
         val latest = candidates.firstOrNull() ?: return Update("No stable Android release is published.", null)
         val tag = latest.getString("tag_name")
         if ((BuildConfig.QUALIFIED_RELEASE || BuildConfig.PUBLIC_DISTRIBUTION) && UpdatePolicy.compare(UpdatePolicy.version(tag),UpdatePolicy.version(BuildConfig.VERSION_NAME)) <= 0) return Update("Already on the latest Android release.",null)
-        val name = UpdatePolicy.assetName(tag)
         val assets = latest.getJSONArray("assets")
         val list = (0 until assets.length()).map { assets.getJSONObject(it) }
+        val name = UpdatePolicy.selectAsset(tag, android.os.Build.SUPPORTED_ABIS.toList(), list.map { it.optString("name") })
         val apk = list.singleOrNull { it.optString("name") == name }
         val sum = list.singleOrNull { it.optString("name") == "SHA256SUMS-Android.txt" }
         val digest = apk?.optString("digest")?.takeIf { it.startsWith("sha256:") }?.removePrefix("sha256:")
         val url = "https://github.com/$repo/releases/tag/$tag"
-        val asset = if (apk != null && sum != null && digest != null && Regex("[0-9a-f]{64}").matches(digest)) VerifiedUpdate.Asset(tag,name,apk.getString("browser_download_url"),digest,sum.getString("browser_download_url")) else null
-        return Update(if (asset == null) "Stable Android release $tag lacks required verified update metadata." else "Stable Android release $tag has candidate update metadata.", url, asset)
+        val asset = if (name != null && apk != null && sum != null && digest != null && Regex("[0-9a-f]{64}").matches(digest)) {
+            val candidate = VerifiedUpdate.Asset(tag,name,apk.getString("browser_download_url"),digest,sum.getString("browser_download_url"))
+            UpdatePolicy.validateAsset(tag,name,candidate.url,digest,candidate.checksumUrl)
+            candidate
+        } else null
+        val summary = if (asset == null) "Stable Android release $tag has no compatible verified update metadata." else {
+            val abi = UpdatePolicy.expectedAbis(tag,asset.name).singleOrNull() ?: "Universal"
+            val bytes = apk?.optLong("size",0L) ?: 0L
+            val size = if (bytes > 0) String.format(java.util.Locale.ROOT," · %.1f MB",bytes / 1_000_000.0) else ""
+            "Stable Android release $tag · $abi$size"
+        }
+        return Update(summary, url, asset)
     }
 }

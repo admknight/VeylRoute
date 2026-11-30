@@ -9,13 +9,29 @@ object UpdatePolicy {
         require(id == REPOSITORY_ID && fullName in repositories)
         return fullName
     }
-    fun assetName(tag: String): String {
+    val supportedAbis = listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+    fun assetName(tag: String, abi: String? = null): String {
         require(Regex("android-v[0-9]+\\.[0-9]+\\.[0-9]+").matches(tag))
-        return "VeylRoute-Nexus-Android-${tag.removePrefix("android-v")}.apk"
+        require(abi == null || abi in supportedAbis)
+        return "VeylRoute-Nexus-Android-${tag.removePrefix("android-v")}${abi?.let { "-$it" }.orEmpty()}.apk"
+    }
+    fun expectedAbis(tag: String, name: String): Set<String> {
+        if (name == assetName(tag)) return supportedAbis.toSet()
+        return setOf(supportedAbis.single { name == assetName(tag, it) })
+    }
+    fun selectAsset(tag: String, deviceAbis: List<String>, names: List<String>): String? {
+        val compatible = deviceAbis.filter { it in supportedAbis }.distinct()
+        if (compatible.isEmpty()) return null
+        for (name in compatible.map { assetName(tag,it) } + assetName(tag)) {
+            val count = names.count { it == name }
+            require(count <= 1) { "Duplicate Android update asset" }
+            if (count == 1) return name
+        }
+        return null
     }
     fun validateAsset(tag: String, name: String, url: String, digest: String, checksumUrl: String) {
         require(Regex("android-v[0-9]+\\.[0-9]+\\.[0-9]+").matches(tag))
-        require(name == assetName(tag))
+        require(name == assetName(tag) || supportedAbis.any { name == assetName(tag,it) })
         require(Regex("[0-9a-f]{64}").matches(digest))
         require(repositories.any { repo ->
             val base = "https://github.com/$repo/releases/download/$tag/"

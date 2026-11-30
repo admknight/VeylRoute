@@ -82,7 +82,7 @@ internal val VeylShapes = Shapes(
             .padding(16.dp), verticalAlignment=Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Match your wallpaper", style=MaterialTheme.typography.bodyLarge)
-                Text(if (supported) "Use your Android system colors instead of VeylRoute's signature palette." else "Wallpaper colors require Android 12 or newer. VeylRoute colors are used on this phone.",
+                Text(if (supported) "Use your Android system colors instead of VeylRoute Nexus signature palette." else "Wallpaper colors require Android 12 or newer. VeylRoute Nexus colors are used on this phone.",
                     style=MaterialTheme.typography.bodyMedium, color=MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Spacer(Modifier.width(12.dp))
