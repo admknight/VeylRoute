@@ -17,6 +17,15 @@ class UpdatePolicyTest {
         assertThrows(IllegalArgumentException::class.java) { UpdatePolicy.validateAsset("v3.0.1",name,base+name,hash,base+"SHA256SUMS-Android.txt") }
         assertThrows(IllegalArgumentException::class.java) { UpdatePolicy.validateAsset(tag,name,"https://example.org/$name",hash,base+"SHA256SUMS-Android.txt") }
     }
+    @Test fun repositoryRenamePreservesStrictIdentity() {
+        val renamed = "https://github.com/admknight/VeylRouteNexus/releases/download/$tag/"
+        assertEquals("admknight/VeylRouteNexus", UpdatePolicy.trustedRepository(1463968322L, "admknight/VeylRouteNexus"))
+        assertEquals("admknight/VeylRoute", UpdatePolicy.trustedRepository(1463968322L, "admknight/VeylRoute"))
+        assertThrows(IllegalArgumentException::class.java) { UpdatePolicy.trustedRepository(123L, "admknight/VeylRouteNexus") }
+        assertThrows(IllegalArgumentException::class.java) { UpdatePolicy.trustedRepository(1463968322L, "other/VeylRouteNexus") }
+        UpdatePolicy.validateAsset(tag,name,renamed+name,hash,renamed+"SHA256SUMS-Android.txt")
+        assertThrows(IllegalArgumentException::class.java) { UpdatePolicy.validateAsset(tag,name,renamed+name,hash,base+"SHA256SUMS-Android.txt") }
+    }
     @Test fun rejectsChangedOrAmbiguousManifest() {
         assertTrue(UpdatePolicy.checksumMatches(listOf("$hash  $name"),name,hash))
         assertFalse(UpdatePolicy.checksumMatches(listOf("${"b".repeat(64)}  $name"),name,hash))

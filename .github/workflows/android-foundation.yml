@@ -30,7 +30,7 @@ jobs:
       - name: Read Android version and release authorization
         id: version
         env:
-          PUBLIC_REQUESTED: ${{ github.repository == 'admknight/VeylRoute' && github.ref == 'refs/heads/develop/android' && github.event_name == 'push' && contains(github.event.head_commit.message, '[android release]') }}
+          PUBLIC_REQUESTED: ${{ github.repository_id == '1463968322' && github.ref == 'refs/heads/develop/android' && github.event_name == 'push' && contains(github.event.head_commit.message, '[android release]') }}
         shell: bash
         run: |
           set -euo pipefail
@@ -96,12 +96,12 @@ jobs:
           if-no-files-found: error
 
       - name: Build non-debuggable unsigned qualification candidate
-        if: github.repository == 'admknight/VeylRoute' && github.ref == 'refs/heads/develop/android' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        if: github.repository_id == '1463968322' && github.ref == 'refs/heads/develop/android' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         working-directory: platforms/android
         # AGP 9 defaults host unit tests to the tested (debug) build type only.
         run: gradle --no-daemon -Pandroid.onlyEnableUnitTestForTheTestedBuildType=false -PandroidQualificationCandidate=true -PandroidPublicRelease="$ANDROID_PUBLIC" :app:testGithubReleaseUnitTest :app:assembleGithubRelease
       - name: Verify qualification candidate package and manifest
-        if: github.repository == 'admknight/VeylRoute' && github.ref == 'refs/heads/develop/android' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        if: github.repository_id == '1463968322' && github.ref == 'refs/heads/develop/android' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         shell: bash
         run: |
           set -euo pipefail
@@ -152,7 +152,7 @@ jobs:
           cp "$apk" unsigned-candidate/VeylRoute-Nexus-Android-${ANDROID_VERSION}-qualification-unsigned.apk
           (cd unsigned-candidate && sha256sum *.apk > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
-        if: github.repository == 'admknight/VeylRoute' && github.ref == 'refs/heads/develop/android' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        if: github.repository_id == '1463968322' && github.ref == 'refs/heads/develop/android' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         with:
           name: VeylRoute-Android-unsigned-qualification
           path: unsigned-candidate/
@@ -161,7 +161,7 @@ jobs:
   production-candidate-signing:
     name: Production identity qualification signing
     needs: android
-    if: github.repository == 'admknight/VeylRoute' && github.ref == 'refs/heads/develop/android' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (contains(github.event.head_commit.message, '[android build]') || contains(github.event.head_commit.message, '[android release]'))))
+    if: github.repository_id == '1463968322' && github.ref == 'refs/heads/develop/android' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (contains(github.event.head_commit.message, '[android build]') || contains(github.event.head_commit.message, '[android release]'))))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
@@ -292,7 +292,7 @@ jobs:
   publish-android:
     name: Publish verified Android release
     needs: [android, production-candidate-signing]
-    if: github.repository == 'admknight/VeylRoute' && github.ref == 'refs/heads/develop/android' && github.event_name == 'push' && contains(github.event.head_commit.message, '[android release]') && needs.android.outputs.public == 'true'
+    if: github.repository_id == '1463968322' && github.ref == 'refs/heads/develop/android' && github.event_name == 'push' && contains(github.event.head_commit.message, '[android release]') && needs.android.outputs.public == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -301,7 +301,7 @@ jobs:
       ANDROID_VERSION: ${{ needs.android.outputs.version }}
       ANDROID_BUILD_CODE: ${{ needs.android.outputs.code }}
       GH_TOKEN: ${{ github.token }}
-      GH_REPO: admknight/VeylRoute
+      GH_REPO: ${{ github.repository }}
     steps:
       - uses: actions/setup-java@v4
         with:

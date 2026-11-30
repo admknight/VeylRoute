@@ -60,6 +60,12 @@ Owner-authorized `[android release]` pushes on `develop/android` automatically c
 
 Original project code is MIT-licensed; native dependencies retain their own licenses. See [available bundled notices](licenses/) and the historical dependency evidence below. Maintained by [Adam Knight (@admknight)](https://github.com/admknight).
 
+
+
+## Unified branding and repository migration
+
+VeylRoute Nexus is the product name across Android, Windows, Linux and future platforms. The intended GitHub repository name is `VeylRouteNexus` (under `admknight`); repository ID `1463968322` remains unchanged. CI publication authorizes this permanent repository ID instead of its mutable name. The next Android build resolves the official repository using that ID, accepts only its old/new exact release URL paths and retains APK hash, package, signer and version checks. Existing Android 1.0.0 binaries are unchanged; after renaming, install a newer verified APK manually if the old updater cannot follow the repository redirect. Never recreate the old repository name while installations still depend on it. Android's package ID, production certificate and release tags are unchanged. Existing desktop binaries retain historical branding until separately rebuilt and released.
+
 <details>
 <summary>Historical development checkpoints and dependency evidence (not current release instructions)</summary>
 

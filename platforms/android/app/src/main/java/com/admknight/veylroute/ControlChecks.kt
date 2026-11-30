@@ -64,7 +64,13 @@ object ControlChecks {
 
     data class Update(val summary: String, val url: String?, val asset: VerifiedUpdate.Asset? = null)
     fun androidUpdate(): Update {
-        val releases = JSONArray(httpsJson("https://api.github.com/repos/admknight/VeylRoute/releases?per_page=100"))
+        val repo = UpdatePolicy.repositories.firstNotNullOfOrNull { candidate ->
+            runCatching {
+                val metadata = JSONObject(httpsJson("https://api.github.com/repos/$candidate"))
+                UpdatePolicy.trustedRepository(metadata.getLong("id"), metadata.getString("full_name"))
+            }.getOrNull()
+        } ?: error("Official repository identity unavailable")
+        val releases = JSONArray(httpsJson("https://api.github.com/repos/$repo/releases?per_page=100"))
         val candidates = (0 until releases.length()).map { releases.getJSONObject(it) }.filter {
             !it.optBoolean("draft") && !it.optBoolean("prerelease") &&
                 Regex("android-v[0-9]+\\.[0-9]+\\.[0-9]+").matches(it.optString("tag_name")) &&
@@ -80,7 +86,7 @@ object ControlChecks {
         val apk = list.singleOrNull { it.optString("name") == name }
         val sum = list.singleOrNull { it.optString("name") == "SHA256SUMS-Android.txt" }
         val digest = apk?.optString("digest")?.takeIf { it.startsWith("sha256:") }?.removePrefix("sha256:")
-        val url = "https://github.com/admknight/VeylRoute/releases/tag/$tag"
+        val url = "https://github.com/$repo/releases/tag/$tag"
         val asset = if (apk != null && sum != null && digest != null && Regex("[0-9a-f]{64}").matches(digest)) VerifiedUpdate.Asset(tag,name,apk.getString("browser_download_url"),digest,sum.getString("browser_download_url")) else null
         return Update(if (asset == null) "Stable Android release $tag lacks required verified update metadata." else "Stable Android release $tag has candidate update metadata.", url, asset)
     }

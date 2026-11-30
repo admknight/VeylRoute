@@ -1,12 +1,12 @@
 <div align="center">
 
-<img src="https://capsule-render.vercel.app/api?type=waving&color=gradient&customColorList=12,14,18&height=185&section=header&text=VeylRoute&fontSize=58&fontColor=ffffff&animation=twinkling&fontAlignY=35&desc=Privacy%20Routing%20Control%20Center&descSize=18&descAlignY=57" width="100%" alt="VeylRoute — Privacy Routing Control Center">
+<img src="https://capsule-render.vercel.app/api?type=waving&color=gradient&customColorList=12,14,18&height=185&section=header&text=VeylRoute Nexus%20Nexus&fontSize=58&fontColor=ffffff&animation=twinkling&fontAlignY=35&desc=Privacy%20Routing%20Control%20Center&descSize=18&descAlignY=57" width="100%" alt="VeylRoute Nexus — Privacy Routing Control Center">
 
 **Your connection. Your route. Your privacy.**
 
 [![Windows qualification & builds](https://github.com/admknight/VeylRoute/actions/workflows/windows-build.yml/badge.svg)](https://github.com/admknight/VeylRoute/actions/workflows/windows-build.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-43A7FF.svg)](LICENSE)
-[![Windows release](https://img.shields.io/github/v/release/admknight/VeylRoute?label=Windows&color=43A7FF)](https://github.com/admknight/VeylRoute/releases/latest)
+[![Windows release](https://img.shields.io/badge/Windows-v3.0.1-43A7FF.svg)](https://github.com/admknight/VeylRoute/releases/latest)
 [![Platform: Windows](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-2376d1.svg)](docs/BUILDING.md)
 [![Windows status: stable](https://img.shields.io/badge/Windows-stable-43A7FF)](docs/RELEASE-CHECKLIST.md)
 [![Android release](https://img.shields.io/badge/Android-v1.0.0-3DDC84.svg)](https://github.com/admknight/VeylRoute/releases/tag/android-v1.0.0)
@@ -18,16 +18,16 @@
 
 ---
 
-## What is VeylRoute?
+## What is VeylRoute Nexus?
 
-**VeylRoute** is a cross-platform graphical privacy-routing control center, originally developed for Windows. The Windows edition coordinates **Tor + obfs4** with **tun2socks + Wintun** and Windows network controls. **VeylRoute Nexus** is the native Android edition, with Tor, Android VPN routing and integrated bridge support. A separate experimental Linux edition is also available.
+**VeylRoute Nexus** is a cross-platform graphical privacy-routing control center, originally developed for Windows. The Windows edition coordinates **Tor + obfs4** with **tun2socks + Wintun** and Windows network controls. The native Android edition, with Tor, Android VPN routing and integrated bridge support. A separate experimental Linux edition is also available.
 
-The name blends *Veyl* (a stylized “veil,” suggesting privacy) with *Route* (the path internet traffic takes).
+The name blends *Veyl* (a stylized “veil,” suggesting privacy) with *Route* (the path internet traffic takes), and *Nexus* (a connected control center). All platform editions share the VeylRoute Nexus brand. Existing release filenames and internal compatibility identifiers remain unchanged.
 
 > [!IMPORTANT]
 > **Current stable release: Windows v3.0.1 (H6).** GitHub's Windows PowerShell/WPF checks passed **37/37**, and both editions compiled. The H6 binary is identical to its published release candidate and was promoted to stable by project-owner decision. Live self-update behavior was not independently tested here. The executables are unsigned; passing CI is **not** proof of anonymity or leak-free DNS.
 
-## VeylRoute Nexus — Android
+## Android — VeylRoute Nexus
 
 **[Download Android v1.0.0 APK](https://github.com/admknight/VeylRoute/releases/download/android-v1.0.0/VeylRoute-Nexus-Android-1.0.0.apk)** · [Release notes](https://github.com/admknight/VeylRoute/releases/tag/android-v1.0.0) · [SHA-256 checksum](https://github.com/admknight/VeylRoute/releases/download/android-v1.0.0/SHA256SUMS-Android.txt) · [Signing identity](https://github.com/admknight/VeylRoute/releases/download/android-v1.0.0/ANDROID-IDENTITY.json) · [Android documentation](https://github.com/admknight/VeylRoute/blob/develop/android/platforms/android/README.md).
 
@@ -56,7 +56,7 @@ The [release CI](https://github.com/admknight/VeylRoute/actions/runs/46353801623
 
 ### Connection health is not a promise of anonymity
 
-VeylRoute distinguishes **Tor connected**, **safeguards configured**, and **independently confirmed protection**. In particular, DoH and firewall-rule presence cannot by themselves prove that every DNS request stayed inside Tor. A normal browser routed through Tor is **not** equivalent to Tor Browser's fingerprinting and isolation defenses.
+VeylRoute Nexus distinguishes **Tor connected**, **safeguards configured**, and **independently confirmed protection**. In particular, DoH and firewall-rule presence cannot by themselves prove that every DNS request stayed inside Tor. A normal browser routed through Tor is **not** equivalent to Tor Browser's fingerprinting and isolation defenses.
 
 Tor can acknowledge **New circuit** without assigning a new public IP. Existing connections are not forcibly moved to new circuits; the selected country restrictions remain in effect.
 
@@ -64,7 +64,7 @@ Tor can acknowledge **New circuit** without assigning a new public IP. Existing 
 
 | Edition | What you get | Status |
 | --- | --- | --- |
-| **Portable ZIP** | Extractable VeylRoute folder with a native `VeylRoute.exe` GUI launcher | Stable v3.0.1 (unsigned) |
+| **Portable ZIP** | Extractable VeylRoute Nexus folder with a native `VeylRoute.exe` GUI launcher | Stable v3.0.1 (unsigned) |
 | **Setup EXE** | Inno Setup installer, Start Menu integration and optional desktop shortcut | Stable v3.0.1 (unsigned) |
 | **Source** | PowerShell 5.1 / WPF control center, C# launcher source, build scripts and tests | MIT-licensed original project code |
 
@@ -82,17 +82,17 @@ These are **unsigned stable-release binaries**, designated stable following the 
 
 ### First run
 
-1. Extract the portable build or install the setup edition **only on a system where no old VeylRoute session is active**.
-2. Launch **VeylRoute** and approve the required Windows elevation.
+1. Extract the portable build or install the setup edition **only on a system where no old VeylRoute Nexus session is active**.
+2. Launch **VeylRoute Nexus** and approve the required Windows elevation.
 3. Use its component setup to provision and verify **Tor + lyrebird**, **Wintun**, and **tun2socks**. Add obfs4 bridges when required; never publish private bridge lines.
 4. Choose your routing mode and exit preferences, save settings, then run **Preflight**.
 5. **Connect → Health → Review Overview**. Use **Disconnect** for normal restoration, and **Recover** if a session does not restore cleanly.
 
 The setup edition does **not** automatically migrate an existing portable folder or install third-party networking binaries. See [Building and installation notes](docs/BUILDING.md).
 
-## About VeylRoute and smart updates
+## About VeylRoute Nexus and smart updates
 
-The **v3.0.1 (H6) stable release** adds a dedicated **About VeylRoute** page in place of the old sidebar copyright footer, with app/version details, developer credit **Adam Knight (@admknight)**, MIT acknowledgements and a simple **Check for updates** / **Download & update** flow.
+The **v3.0.1 (H6) stable release** adds a dedicated **About VeylRoute Nexus** page in place of the old sidebar copyright footer, with app/version details, developer credit **Adam Knight (@admknight)**, MIT acknowledgements and a simple **Check for updates** / **Download & update** flow.
 
 The updater deliberately distinguishes an **installed Setup edition** from a **Portable edition** using an explicit edition marker. It checks **stable GitHub releases**, selects only the matching Setup EXE or portable ZIP, verifies the published SHA-256 checksum, and requires a disconnected session. Installed editions run the normal installer after the GUI exits; portable editions back up and update application files without replacing configuration, Tor, tun2socks or runtime data. The detailed Tor component updater remains on **Versions & updates**.
 
@@ -161,7 +161,7 @@ Cross-platform editions require independent routing, permissions and test gates.
 
 Privacy-routing software deserves careful scrutiny. Security problems should be handled using [SECURITY.md](SECURITY.md), without posting private bridges, session state, IP addresses, Tor control cookies or credentials in public issues.
 
-**Original VeylRoute source:** [MIT License](LICENSE), with the project's public developer attribution as **Adam Knight (@admknight)** in the current source. Public GitHub maintainer: **Adam Knight (@admknight)**. MIT applies to this repository's original code and documentation; **Tor, lyrebird, Wintun, tun2socks and other third-party tools retain their own licenses.** Windows downloads its networking components separately; Android packages its native dependencies and their available notices. Complete Android transitive/native notice verification remains outstanding. See [third-party notices](docs/THIRD-PARTY.md) and [Android dependency information](https://github.com/admknight/VeylRoute/blob/develop/android/platforms/android/README.md).
+**Original VeylRoute Nexus source:** [MIT License](LICENSE), with the project's public developer attribution as **Adam Knight (@admknight)** in the current source. Public GitHub maintainer: **Adam Knight (@admknight)**. MIT applies to this repository's original code and documentation; **Tor, lyrebird, Wintun, tun2socks and other third-party tools retain their own licenses.** Windows downloads its networking components separately; Android packages its native dependencies and their available notices. Complete Android transitive/native notice verification remains outstanding. See [third-party notices](docs/THIRD-PARTY.md) and [Android dependency information](https://github.com/admknight/VeylRoute/blob/develop/android/platforms/android/README.md).
 
 Contributions: [CONTRIBUTING.md](CONTRIBUTING.md). Release gates: [RELEASE-CHECKLIST.md](docs/RELEASE-CHECKLIST.md).
 
