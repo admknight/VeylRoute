@@ -205,9 +205,28 @@ jobs:
             --ks-pass env:STORE_PASSWORD --key-pass env:STORE_PASSWORD --v1-signing-enabled false \
             --v2-signing-enabled true --v3-signing-enabled true --out "$output" "$input"
           unset STORE_PASSWORD
-          "$signer" verify --verbose --print-certs --min-sdk-version 29 "$output" > "$work/signer.txt"
-          mapfile -t digests < <(sed -nE 's/^Signer #[0-9]+ certificate SHA-256 digest: ([0-9a-fA-F]+)$/\1/p' "$work/signer.txt")
-          [[ "${#digests[@]}" -eq 1 && "${digests[0],,}" == "$expected" ]] || { echo "::error::Signing certificate mismatch"; exit 1; }
+          # Newer Build Tools use scheme-specific signer labels; compare the actual DER certificate instead.
+          "$signer" verify --verbose --print-certs-pem --min-sdk-version 29 "$output" > "$work/signer.txt"
+          python3 - "$work/signer.txt" "$work/production.der" <<'PY'
+          import base64
+          import hashlib
+          import pathlib
+          import re
+          import sys
+          
+          report = pathlib.Path(sys.argv[1]).read_text(encoding='utf-8')
+          expected = pathlib.Path(sys.argv[2]).read_bytes()
+          counts = re.findall(r'^Number of signers:\s*(\d+)\s*$', report, re.M)
+          if counts != ['1']:
+              sys.exit('Expected exactly one verified APK signer; inspect apksigner output.')
+          blocks = re.findall(r'-----BEGIN CERTIFICATE-----\s*([A-Za-z0-9+/=\s]+?)-----END CERTIFICATE-----', report)
+          if not blocks or report.count('-----BEGIN CERTIFICATE-----') != len(blocks) or report.count('-----END CERTIFICATE-----') != len(blocks):
+              sys.exit('Unable to extract complete verified signer certificate(s).')
+          certs = [base64.b64decode(re.sub(r'\s+', '', b), validate=True) for b in blocks]
+          if any(c != expected for c in certs):
+              sys.exit('Signing certificate mismatch: expected '+hashlib.sha256(expected).hexdigest()+'; observed '+', '.join(sorted({hashlib.sha256(c).hexdigest() for c in certs})))
+          print('Verified APK signer matches the production certificate: '+hashlib.sha256(expected).hexdigest())
+          PY
           "$aapt2" dump badging "$output" > "$work/output.txt"
           before="$(grep '^package:' "$work/input.txt")"
           after="$(grep '^package:' "$work/output.txt")"
