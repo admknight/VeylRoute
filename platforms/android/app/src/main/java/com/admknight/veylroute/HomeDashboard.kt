@@ -116,6 +116,13 @@ import java.util.Locale
                     Column(Modifier.weight(1f)) {
                         Text("Your Tor IP", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(SessionState.exitIp.value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        when (SessionState.torVerified.value) {
+                            true -> Text("\u2713 Verified by check.torproject.org", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold,
+                                color = Color(StateColors.argb(StateColors.State.CONNECTED, dark)), modifier = Modifier.testTag("home_tor_verified"))
+                            false -> Text("! Not confirmed as Tor \u00b7 see Diagnostics", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold,
+                                color = Color(StateColors.argb(StateColors.State.CONNECTING, dark)))
+                            null -> Text("Checking with check.torproject.org\u2026", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                         SessionState.traffic.value?.let { Text("\u2191 ${readableBytes(it.sent)}  \u2193 ${readableBytes(it.received)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     }
                     FilledTonalButton(onClick = newCircuit) { Text("New circuit") }

@@ -529,7 +529,7 @@ class VeylVpnService : VpnService() {
                             torExitConfirmed = result.isTor
                             confirmedExitIp = result.ip.takeIf { result.isTor }
                             SessionState.probeResult(result, afterCircuit)
-                            publish(Phase.TEST_ROUTING, if (result.isTor) "Tor exit confirmed. Device privacy tests are not verified." else "Tor exit could not be confirmed. See diagnostics.", 100)
+                            publish(Phase.TEST_ROUTING, if (result.isTor) "Verified as Tor by check.torproject.org" else "Not confirmed as Tor. Open Diagnostics.", 100)
                             if (result.isTor && selectedBridgeMode != BridgePolicy.DIRECT) {
                                 val circuits = runCatching { sourceEngine.getInfo("circuit-status") }.getOrNull()
                                 val method = circuits?.let { TransportSelection.observed(it, activeBridgeLines) }
