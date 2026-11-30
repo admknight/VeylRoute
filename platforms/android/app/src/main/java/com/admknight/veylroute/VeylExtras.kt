@@ -27,8 +27,8 @@ internal const val HAPTICS_PREF = "ui_haptics_enabled"
 
 @Composable
 internal fun ConnectionPowerRing(phase: Phase, activeRecovery: Boolean, buttonSize: Dp,
-    content: @Composable () -> Unit) {
-    val color = if (phase == Phase.BLOCKED || phase == Phase.ERROR) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+    stateColor: androidx.compose.ui.graphics.Color? = null, content: @Composable () -> Unit) {
+    val color = stateColor ?: if (phase == Phase.BLOCKED || phase == Phase.ERROR) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
     val moving = (phase == Phase.STARTING || activeRecovery) && ValueAnimator.areAnimatorsEnabled()
     val target = when (phase) {
         Phase.TEST_ROUTING -> .85f
@@ -46,7 +46,7 @@ internal fun ConnectionPowerRing(phase: Phase, activeRecovery: Boolean, buttonSi
     }
 }
 
-private fun readableBytes(n: Long): String {
+internal fun readableBytes(n: Long): String {
     val units = listOf("B", "KiB", "MiB", "GiB", "TiB", "PiB", "EiB")
     var value = n.toDouble()
     var unit = 0

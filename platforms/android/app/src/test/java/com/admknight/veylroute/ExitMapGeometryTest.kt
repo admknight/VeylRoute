@@ -30,6 +30,18 @@ class ExitMapGeometryTest {
         assertEquals(90f,edge.unproject(1f,0f).lat,0.001f)
         assertEquals(ExitMapPoint(0f,0f),ExitMapViewport.centered(point).center)
     }
+    @Test fun pinchAndDragStayBoundedAndKeepFocalPoint() {
+        val start=ExitMapViewport.centered()
+        val zoomed=start.zoomed(3f,0.25f,0.3f)
+        val before=start.unproject(0.25f,0.3f); val after=zoomed.unproject(0.25f,0.3f)
+        assertEquals(before.lon,after.lon,0.01f); assertEquals(before.lat,after.lat,0.01f)
+        assertEquals(ExitMapViewport.MAX_ZOOM,start.zoomed(100f).zoom,0.001f)
+        assertEquals(ExitMapViewport.MIN_ZOOM,zoomed.zoomed(0.01f).zoom,0.001f)
+        val dragged=zoomed.panned(-10f,10f)
+        assertTrue(dragged.unproject(1f,1f).lon <= 180.001f && dragged.unproject(1f,1f).lat >= -90.001f)
+        val right=ExitMapViewport.centered(ExitMapPoint(0f,0f),2).panned(-0.1f,0f)
+        assertTrue(right.center.lon > 0f)
+    }
     @Test fun exitProbeDisplayDistinguishesConfirmedFromUnverified() {
         val valid=ExitResult("147.90.235.227",true)
         val invalid=ExitResult("192.0.2.10",false)

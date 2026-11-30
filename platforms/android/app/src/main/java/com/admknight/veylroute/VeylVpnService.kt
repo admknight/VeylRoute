@@ -147,6 +147,7 @@ class VeylVpnService : VpnService() {
                 packages.sorted().forEach { builder.addDisallowedApplication(it) }
             }
             tun = builder.establish() ?: error("VPN permission revoked")
+            SessionState.platformVpn(isAlwaysOn, isLockdownEnabled)
             prefs.edit().putBoolean(SESSION_REQUESTED, true).commit()
             startedAt = android.os.SystemClock.elapsedRealtime()
             SessionState.captureStarted()

@@ -73,7 +73,11 @@ object ModernizationChecks {
         for ((name,scheme) in listOf("Light" to VeylThemePolicy.light,"Dark" to VeylThemePolicy.dark)) {
             val lowest=scheme.textPairs().minOf { (a,b)->contrast(a,b) }
             ok("$name signature palette text contrast >= 4.5:1 (minimum %.2f:1)".format(java.util.Locale.ROOT,lowest)) { lowest>=4.5 }
+            val dark = name == "Dark"
+            val stateLowest = StateColors.State.entries.minOf { s -> minOf(contrast(StateColors.argb(s,dark),scheme.background), contrast(StateColors.argb(s,dark),scheme.containerLow)) }
+            ok("$name connection-state colours readable >= 4.5:1 (minimum %.2f:1)".format(java.util.Locale.ROOT,stateLowest)) { stateLowest>=4.5 }
         }
+        ok("every phase maps to a state colour") { Phase.entries.map { StateColors.state(it) }.toSet() == StateColors.State.entries.toSet() }
         val attempts=AutomaticBridgeAttempts(setOf(BridgePolicy.OBFS4,BridgePolicy.WEBTUNNEL,BridgePolicy.SNOWFLAKE),BridgePolicy.WEBTUNNEL,100L,50L)
         val full=RoutingPolicy.torConfig(emptySet(),null,null,BridgePolicy.AUTO,local.bridgeLines,mapOf(BridgePolicy.OBFS4 to 9001,BridgePolicy.WEBTUNNEL to 9002,BridgePolicy.SNOWFLAKE to 9003))
         val first=attempts.initialConfig(full)
