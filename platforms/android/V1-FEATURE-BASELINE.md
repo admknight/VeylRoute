@@ -62,3 +62,12 @@ Baseline: `a2aa4235979ec6dadccee2a77e27e0299383a316` on `develop/android`. Exist
 
 **Release state: BLOCKED. Source-only checkpoint; no APK, no build or release authorized.**
 
+
+
+## Native engine recovery and connection notification (source-only)
+
+The VPN owner retains its original TUN descriptor and immutable session settings. Tor, IPtProxy and Hev run in the same private, non-exported :native_engine process; only the engine process receives duplicated tunnel FDs. IPC uses explicit commands, owner Binder identity, same UID, a dedicated control looper and bounded worker calls. Native failures retire that process. The supervisor never starts a replacement until the old binding is released and Binder death confirms that the previous process and its native forwarding worker cannot continue. The three permitted recovery attempts use 1/3/9-second backoff, wait while the underlying network is absent, respect the automatic recovery preference/Always-on, and never fall back to direct Tor for bridge sessions. If retirement cannot be confirmed, no replacement starts; the app reports uncertainty rather than asserting protection. A complete VPN-owner process death is not covered by engine isolation; Android lockdown remains necessary for OS-enforced containment.
+
+The low-importance ongoing connection notification provides app launch, Disconnect during an active session, and New circuit only when Tor and forwarding report ready. New circuit uses the existing rate-limited command and does not promise a changed IP or closure of existing streams. Recovery and disconnect states are shown; the notification is removed on confirmed disconnect/service end. Android 13+ asks for notification permission on first connection; denial does not prevent VPN consent, but the drawer controls may be unavailable according to Android settings. No claim of privacy or device performance is implied by native readiness or a Tor-only exit check.
+
+Verification: source-level candidate only. The pure recovery supervisor was exercised locally (11 checks, including bounded retries, retirement/forwarding proof and offline waiting). Actual Android IPC, manifest merging, native crashes/hangs, descriptor ownership, notification action delivery, cancellation and packet-level containment require Android qualification. No Android build or release initiated.

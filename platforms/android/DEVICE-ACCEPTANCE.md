@@ -35,3 +35,14 @@ CI is source/compile/unit/packaging evidence only. Device screenshots of connect
 - Verify Material 3 system/dark/light choice, persisted wallpaper-color opt-in on API 31+, branded fallback on API 29-30, correct surface/container/foreground roles, legible system bars, Android contrast settings and runtime theme changes. Contrast checks cover only the explicitly tested static brand pairs, not all rendered states or dynamic palettes. Appearance must not alter routing, saved private bridge data or security state.
 - Observe a novice user independently complete first connection, location selection, disconnect, understand a blocked connection, find alternative methods and read a clear privacy explanation. Advanced controls remain discoverable but do not obstruct a basic connection. No novice usability claim before observed completion.
 
+
+
+## Native-process and notification acceptance (mandatory)
+
+- Verify the VPN service stays in the main app process; TorService, NativeEngineHost, IPtProxy and Hev execute in :native_engine. Confirm only the app can bind the engine host. Verify the original TUN remains open while the host is killed; duplicate FD is reclaimed on host death.
+- Induce controlled engine-process death, Tor runtime error, hung control command, unexpected tunnel-worker exit, service disconnect/binding failure and startup timeout in a test environment. Capture packets during every failure and recovery. Confirm old Binder death before each new start, no overlapping engine generations, no unapproved direct path, immutable session bridge/exit/app/DNS settings, bounded attempts, offline waiting, user stop/revoke cancellation, no stale probe results, and no restart when automatic recovery is disabled unless Android Always-on requires it.
+- Test an unconfirmed retirement: no replacement, explicit uncertainty in UI and notification, user can retry disconnect or revoke via Android settings. Separately test VPN-owner process death under Android Always-on and lockdown. The engine process isolation does not prove whole-device fail-closed behavior.
+- Exercise notification permission allow/deny on Android 13+, older Android, display/lock-screen settings, connecting/progress, Tor ready, confirmed exit, interruption/retry and stopping. Tap Disconnect while connecting, ready and recovering; verify native process termination and notification removal on disconnect. Tap New circuit only when ready; verify existing rate limiter, stale-action no-op when disconnected, no new session or direct fallback, and status/action removal during interruption. Confirm repeated status refreshes are quiet.
+- Verify no private bridge lines or credentials are emitted by recovery diagnostics, that runtime config files are removed after confirmed retirement, and that retained Tor data remains readable across controlled process restarts.
+
+These are target-device acceptance cases, not tests already executed.

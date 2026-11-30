@@ -10,7 +10,7 @@ object BridgeTransport {
     private var controller: Controller? = null
     private val running = linkedSetOf<String>()
 
-    @Synchronized fun start(context: Context, settings: BridgeSettings): Map<String, Int> {
+    @Synchronized fun start(context: Context, settings: BridgeSettings, previous: String?): Map<String, Int> {
         check(running.isEmpty()) { "Previous transport is still running." }
         val lines = BridgePolicy.activeLines(settings.mode, settings.lines)
         if (lines.isEmpty()) return emptyMap()
@@ -25,7 +25,7 @@ object BridgeTransport {
         }
         val automatic = settings.mode == BridgePolicy.AUTO
         val available = lines.map { it.substringBefore(' ') }.toSet()
-        val order = if (automatic) TransportSelection.order(available, ConnectionSettings.prefs(context).getString(ConnectionSettings.LAST_TRANSPORT, null)) else available.sorted()
+        val order = if (automatic) TransportSelection.order(available, previous) else available.sorted()
         val ports = linkedMapOf<String,Int>()
         try {
             for (name in order) {

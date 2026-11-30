@@ -4,28 +4,20 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
-import android.content.BroadcastReceiver
-import android.content.ComponentName
-import android.content.Context
-import android.content.IntentFilter
 import android.content.Intent
-import android.content.ServiceConnection
 import android.content.pm.ServiceInfo
 import android.net.VpnService
 import android.os.Build
-import android.os.IBinder
 import android.os.ParcelFileDescriptor
 import android.os.Handler
 import android.os.Looper
 import android.util.AtomicFile
 import android.util.Log
-import androidx.localbroadcastmanager.content.LocalBroadcastManager
-import hev.htproxy.TProxyService
-import org.torproject.jni.TorService
 import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Development-only routing integration. Do not infer privacy assurance from the
@@ -61,13 +53,23 @@ class VeylVpnService : VpnService() {
     private val stopping = AtomicBoolean(false)
     private val nativeLock = Any()
     @Volatile private var tun: ParcelFileDescriptor? = null
-    @Volatile private var tor: TorService? = null
+    @Volatile private var engine: NativeEngineClient? = null
+    private val recovery = NativeRecoveryPolicy()
+    private var recoveryCleaned = false
+    private var sessionBridge: BridgeSettings? = null
+    private var sessionCountries = emptySet<String>()
+    private var geoip: String? = null
+    private var geoip6: String? = null
+    private var previousTransport: String? = null
+    private var controlDeadline = 0L
+    @Volatile private var tunnelMayRun = false
+    @Volatile private var torExitConfirmed = false
+    private val notificationRevision = AtomicLong(0)
+    private val notificationSessionUri = android.net.Uri.parse("veylroute://notification/" + java.util.UUID.randomUUID().toString())
+    @Volatile private var confirmedExitIp: String? = null
     @Volatile private var forwarding = false
-    private var bound = false
-    private var receiverRegistered = false
     @Volatile private var startupFailure: String? = null
-    @Volatile private var runtimeTorrc: File? = null
-    private var policyProxy: PolicyProxy? = null
+    @Volatile private var policyProxy: PolicyProxy? = null
     private var networkPolicy = NetworkPolicy(DnsMode.MAPPED, emptySet())
     private var autoReconnect = true
     private var rotationMinutes = 0
@@ -79,39 +81,21 @@ class VeylVpnService : VpnService() {
     private var observedTransport: String? = null
     private var afterCircuitPending = false
     private var automaticAttempts: AutomaticBridgeAttempts? = null
-    private val torEvents = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) {
-            if (intent.action == TorService.ACTION_ERROR && !stopping.get()) {
-                failStartup("Tor runtime", "upstream engine error")
-            }
-        }
-    }
     private var startedAt = 0L
     private var lastCircuit = 0L
 
-    private val connection = object : ServiceConnection {
-        override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
-            if (!stopping.get()) tor = (binder as? TorService.LocalBinder)?.service
-        }
-        override fun onServiceDisconnected(name: ComponentName?) {
-            tor = null
-        }
-        override fun onBindingDied(name: ComponentName?) {
-            tor = null
-            failStartup("Tor service binding", "binding died")
-        }
-        override fun onNullBinding(name: ComponentName?) {
-            tor = null
-            failStartup("Tor service binding", "null binding")
-        }
-    }
-
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val actionUri = intent?.data
+        if (actionUri?.scheme == "veylroute" && actionUri.host == "notification" && actionUri != notificationSessionUri) {
+            if (!started.get()) stopSelf()
+            return if (started.get() && !stopping.get() && (autoReconnect || isAlwaysOn)) START_STICKY else START_NOT_STICKY
+        }
         when (intent?.action) {
-            STOP -> stopSession()
-            NEW_CIRCUIT -> if (started.get() && !stopping.get()) worker.execute { requestCircuit() }
-            HEALTH -> if (started.get() && !stopping.get()) probeExit(false)
-            START -> if (started.compareAndSet(false, true)) startSession()
+            STOP -> if (started.get()) stopSession() else stopSelf()
+            NEW_CIRCUIT -> if (started.get() && !stopping.get() && startupFailure == null)
+                runCatching { worker.execute { requestCircuit() } } else if (!started.get()) stopSelf()
+            HEALTH -> if (started.get() && !stopping.get()) runCatching { worker.execute { probeExit(false) } } else if (!started.get()) stopSelf()
+            START -> if (!stopping.get() && started.compareAndSet(false, true)) startSession()
             else -> {
                 val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
                 val permittedRestart = isAlwaysOn || (intent == null && prefs.getBoolean(AUTO_RECONNECT, true) && prefs.getBoolean(SESSION_REQUESTED, false))
@@ -131,8 +115,8 @@ class VeylVpnService : VpnService() {
         }
         try {
             val nm = getSystemService(NotificationManager::class.java)
-            nm.createNotificationChannel(NotificationChannel(CHANNEL, "VeylRoute development VPN", NotificationManager.IMPORTANCE_LOW))
-            val n = notification("Starting test VPN")
+            nm.createNotificationChannel(NotificationChannel(CHANNEL, "VeylRoute connection", NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) })
+            val n = notification(Phase.STARTING, "Preparing your connection", 0)
             if (Build.VERSION.SDK_INT >= 34) {
                 startForeground(NOTIFICATION, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED)
             } else startForeground(NOTIFICATION, n)
@@ -171,8 +155,11 @@ class VeylVpnService : VpnService() {
                         underlying = networks
                         SessionState.network(if (networks.isEmpty()) "No underlying Internet-capable network" else "${networks.size} Internet-capable underlying network(s); reachability unverified")
                         if (previous != null && networks != previous) {
-                            stopForwarding()
-                            publish(Phase.BLOCKED, "Underlying network changed; waiting for Tor readiness. Captured traffic blocked.")
+                            try {
+                                stopForwarding()
+                                if (recovery.state == NativeRecoveryPolicy.State.ACTIVE && startupFailure == null)
+                                    publish(Phase.BLOCKED, "Underlying network changed; waiting for Tor readiness. Captured traffic blocked.")
+                            } catch (_: EngineFault) { recoverNative("Tunnel stop failed during network change") }
                         }
                     }
                 } }
@@ -182,45 +169,16 @@ class VeylVpnService : VpnService() {
             worker.execute {
                 var stage = "bridge configuration"
                 try {
-                    val bridge = BridgeStore.load(this)
+                    sessionBridge = BridgeStore.load(this)
+                    sessionCountries = countries
+                    previousTransport = prefs.getString(ConnectionSettings.LAST_TRANSPORT, null)
                     stage = "IPv4 country database"
-                    val ip = if (countries.isEmpty()) null else copyGeoip("geoip")
+                    geoip = if (countries.isEmpty()) null else copyGeoip("geoip")
                     stage = "IPv6 country database"
-                    val ip6 = if (countries.isEmpty()) null else copyGeoip("geoip6")
-                    if (stopping.get()) return@execute
-                    stage = "bridge transport startup"
-                    val ports = BridgeTransport.start(this, bridge)
-                    selectedBridgeMode = bridge.mode
-                    activeBridgeLines = BridgePolicy.activeLines(bridge.mode, bridge.lines).filter { it.substringBefore(' ') in ports.keys }
-                    automaticAttempts = if (bridge.mode == BridgePolicy.AUTO) AutomaticBridgeAttempts(ports.keys,
-                        prefs.getString(ConnectionSettings.LAST_TRANSPORT, null)) else null
-                    val attempts = automaticAttempts
-                    SessionState.transports(if (attempts != null) "Automatic: ${attempts.current} (${attempts.position}/${attempts.total})"
-                        else if (bridge.mode == BridgePolicy.DIRECT) "Direct Tor" else "Selected bridge: ${ports.keys.joinToString()}")
-                    if (stopping.get()) return@execute
-                    stage = "Tor configuration file"
-                    val torrc = TorService.getTorrc(this)
-                    val parent = requireNotNull(torrc.parentFile)
-                    check(parent.isDirectory || parent.mkdirs()) { "Tor configuration directory unavailable" }
-                    val fullConfig = RoutingPolicy.torConfig(countries, ip, ip6, bridge.mode, bridge.lines, ports)
-                    val config = automaticAttempts?.initialConfig(fullConfig) ?: fullConfig
-                    runtimeTorrc = torrc
-                    writeAtomic(torrc) { it.write(config.toByteArray(Charsets.UTF_8)) }
-                    check(torrc.readText() == config) { "Tor configuration verification failed" }
-                    main.post {
-                        if (!stopping.get() && startupFailure == null) {
-                            try {
-                                LocalBroadcastManager.getInstance(this).registerReceiver(torEvents, IntentFilter(TorService.ACTION_ERROR))
-                                receiverRegistered = true
-                                bound = bindService(Intent(this, TorService::class.java), connection, BIND_AUTO_CREATE)
-                                if (!bound) failStartup("Tor service binding", "bind returned false")
-                            } catch (e: Exception) {
-                                failStartup("Tor service binding", e.javaClass.simpleName)
-                            } catch (e: LinkageError) {
-                                failStartup("Tor native library", e.javaClass.simpleName)
-                            }
-                        }
-                    }
+                    geoip6 = if (countries.isEmpty()) null else copyGeoip("geoip6")
+                    if (!stopping.get()) launchEngine()
+                } catch (_: EngineFault) {
+                    recoverNative("Native engine startup failed")
                 } catch (e: Exception) {
                     failStartup(stage, e.javaClass.simpleName)
                 } catch (e: LinkageError) {
@@ -233,7 +191,80 @@ class VeylVpnService : VpnService() {
                 getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(SESSION_REQUESTED, false).commit()
                 publish(Phase.ERROR, "VPN could not be established. No protection is active.")
                 stopSelf()
-            } else publish(Phase.BLOCKED, "Startup failed. Captured traffic remains blocked.")
+            } else failStartup("VPN initialization", "Could not start routing")
+        }
+    }
+
+    /** Always reuse the immutable settings chosen at connection start. Never change the TUN or bypass policy. */
+    private fun launchEngine() {
+        if (stopping.get()) return
+        val bridge = requireNotNull(sessionBridge)
+        val client = NativeEngineClient(this) { failed ->
+            runCatching { worker.execute {
+                if (engine === failed && !stopping.get() && startupFailure == null) recoverNative("Native engine disconnected")
+            } }
+        }
+        synchronized(nativeLock) {
+            if (stopping.get()) return
+            check(engine == null)
+            engine = client
+        }
+        client.connect()
+        val ports = client.transports(bridge, observedTransport ?: previousTransport)
+        selectedBridgeMode = bridge.mode
+        activeBridgeLines = BridgePolicy.activeLines(bridge.mode, bridge.lines).filter { it.substringBefore(' ') in ports.keys }
+        automaticAttempts = if (bridge.mode == BridgePolicy.AUTO) AutomaticBridgeAttempts(ports.keys, observedTransport ?: previousTransport) else null
+        val attempts = automaticAttempts
+        SessionState.transports(if (attempts != null) "Automatic: " + attempts.current + " (" + attempts.position + "/" + attempts.total + ")"
+            else if (bridge.mode == BridgePolicy.DIRECT) "Direct Tor" else "Selected bridge: " + ports.keys.joinToString())
+        val fullConfig = RoutingPolicy.torConfig(sessionCountries, geoip, geoip6, bridge.mode, bridge.lines, ports)
+        if (stopping.get()) { client.retire(); return }
+        client.startTor(automaticAttempts?.initialConfig(fullConfig) ?: fullConfig)
+        startedAt = android.os.SystemClock.elapsedRealtime()
+        controlDeadline = startedAt + 30_000L
+        publish(Phase.STARTING, if (recovery.restarts > 0) "Reconnecting to Tor. Waiting for a new circuit." else "Connecting to Tor. Captured traffic remains blocked.")
+    }
+
+    private fun cleanupRetiredFiles() {
+        // Same private TorService directory used by the pinned upstream library, without
+        // referencing its JNI-loaded class in the VPN process. Only after confirmed death.
+        runCatching { AtomicFile(File(getDir("TorService", MODE_PRIVATE), "torrc")).delete() }
+        runCatching { AtomicFile(File(filesDir, "tunnel-dev.yml")).delete() }
+    }
+
+    private fun recoverNative(reason: String) {
+        if (stopping.get() || startupFailure != null || tun == null) return
+        if (!recovery.fail(android.os.SystemClock.elapsedRealtime(), autoReconnect || isAlwaysOn)) return
+        clearLocalForwarding()
+        recoveryCleaned = false
+        engine?.retire()
+        publish(Phase.BLOCKED, "$reason. Retiring old engine before reconnecting; wait for confirmation.")
+    }
+
+    private fun checkRecovery() {
+        val old = engine
+        val retired = old == null || old.retirementConfirmed
+        if (retired && !recoveryCleaned) {
+            tunnelMayRun = false
+            cleanupRetiredFiles()
+            recoveryCleaned = true
+        }
+        when (recovery.poll(android.os.SystemClock.elapsedRealtime(), retired, retired, underlying?.isEmpty() != true)) {
+            NativeRecoveryPolicy.Decision.WAIT -> {
+                if (retired && recovery.state == NativeRecoveryPolicy.State.BACKOFF)
+                    publish(Phase.BLOCKED, if (underlying?.isEmpty() == true) "Engine stopped. Waiting for internet; captured traffic blocked." else "Engine stopped. Preparing safe reconnection; captured traffic blocked.")
+            }
+            NativeRecoveryPolicy.Decision.RESTART -> {
+                if (stopping.get()) return
+                engine = null
+                try { launchEngine() }
+                catch (_: EngineFault) { recoverNative("Replacement engine failed") }
+                catch (e: Exception) { failStartup("Native engine configuration", e.javaClass.simpleName) }
+                catch (_: LinkageError) { recoverNative("Replacement engine unavailable") }
+            }
+            NativeRecoveryPolicy.Decision.DISABLED -> failStartup("Native engine", "Automatic recovery disabled")
+            NativeRecoveryPolicy.Decision.EXHAUSTED -> failStartup("Native engine", "Recovery attempts exhausted")
+            NativeRecoveryPolicy.Decision.RETIREMENT_UNCONFIRMED -> terminalFailure("Could not confirm the old native engine stopped. No replacement started. Disconnect or use Android VPN settings.")
         }
     }
 
@@ -260,43 +291,55 @@ class VeylVpnService : VpnService() {
         return target.absolutePath
     }
 
-    private fun failStartup(stage: String, reason: String) {
+    private fun terminalFailure(detail: String) {
         if (stopping.get()) return
-        val detail = RoutingPolicy.startupFailureLabel(stage, reason)
-        // Preserve the first actual failure rather than replacing it with generic 0% polling.
         synchronized(this) {
             if (startupFailure != null) return
             startupFailure = detail
         }
+        clearLocalForwarding()
+        engine?.retire()
         Log.e("VeylRoute", detail)
         publish(Phase.BLOCKED, detail)
+    }
+
+    private fun failStartup(stage: String, reason: String) {
+        val confirmed = engine?.retirementConfirmed != false
+        terminalFailure(if (confirmed) RoutingPolicy.startupFailureLabel(stage, reason)
+            else "Connection failed at $stage ($reason). Stopping native engine. Disconnect or review diagnostics.")
     }
 
     private fun checkEngine() {
         if (stopping.get() || tun == null) return
         if (startupFailure != null) {
-            stopForwarding()
+            if (!recoveryCleaned && engine?.retirementConfirmed != false) {
+                tunnelMayRun = false; cleanupRetiredFiles(); recoveryCleaned = true
+            }
             return
         }
-        if (underlying?.isEmpty() == true) {
-            automaticAttempts?.poll(android.os.SystemClock.elapsedRealtime(), false, false)
-            stopForwarding()
-            publish(Phase.BLOCKED, "No underlying network; captured traffic blocked until Tor recovers.")
-            return
-        }
+        if (recovery.state != NativeRecoveryPolicy.State.ACTIVE) { checkRecovery(); return }
         try {
+            val control = engine ?: return
+            if (control.faulted) throw EngineFault("Native process failed")
+            if (underlying?.isEmpty() == true) {
+                automaticAttempts?.poll(android.os.SystemClock.elapsedRealtime(), false, false)
+                stopForwarding()
+                publish(Phase.BLOCKED, "No underlying network; captured traffic blocked until Tor recovers.")
+                return
+            }
             if (isLockdownEnabled && networkPolicy.bypass.isNotEmpty()) {
                 stopForwarding()
                 failStartup("Lockdown policy", "Direct host exceptions are incompatible")
                 return
             }
-            val service = tor
-            val control = service?.torControlConnection
-            val bootstrap = if (control != null) control.getInfo("status/bootstrap-phase") else null
-            val circuit = if (control != null) control.getInfo("status/circuit-established") else null
-            val port = if (control != null) RoutingPolicy.loopbackPort(control.getInfo("net/listeners/socks")) else null
+            val bootstrap = control.getInfo("status/bootstrap-phase")
+            val circuit = control.getInfo("status/circuit-established")
+            val port = RoutingPolicy.loopbackPort(control.getInfo("net/listeners/socks"))
+            if (bootstrap == null || circuit == null) {
+                if (android.os.SystemClock.elapsedRealtime() >= controlDeadline) throw EngineFault("Tor control did not become available")
+            } else controlDeadline = android.os.SystemClock.elapsedRealtime() + 30_000L
             val progress = Regex("PROGRESS=([0-9]{1,3})").find(bootstrap ?: "")?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(0, 100) ?: 0
-            if (startupFailure != null) { stopForwarding(); return }
+            if (startupFailure != null || stopping.get() || control.faulted) { stopForwarding(); return }
             val ready = RoutingPolicy.torReady(bootstrap, circuit, port)
             val attempts = automaticAttempts
             if (attempts != null) {
@@ -306,8 +349,8 @@ class VeylVpnService : VpnService() {
                     if (attempts.poll(now, true, false) == AutomaticBridgeAttempts.Decision.DRAIN_TIMEOUT) {
                         attempts.fail(); failStartup("Automatic bridges", "Previous circuits did not close"); return
                     }
-                    if (control != null && circuit == "0" && control.getInfo("circuit-status")?.lineSequence()?.none { it.contains(" BUILT ") } == true) {
-                        check(!TProxyService.TProxyIsRunning()) { "Native forwarding still running" }
+                    if (circuit == "0" && control.getInfo("circuit-status")?.lineSequence()?.none { it.contains(" BUILT ") } == true) {
+                        check(!control.tunnelRunning()) { "Native forwarding still running" }
                         check(!stopping.get()) { "VPN stopping" }
                         control.setConf("DisableNetwork", "0")
                         attempts.finishDrain()
@@ -320,24 +363,26 @@ class VeylVpnService : VpnService() {
                     AutomaticBridgeAttempts.Decision.ADVANCE -> {
                         stopForwarding()
                         try {
-                            check(!TProxyService.TProxyIsRunning()) { "Native forwarding still running" }
+                            check(!control.tunnelRunning()) { "Native forwarding still running" }
                             check(!stopping.get()) { "VPN stopping" }
-                            val live = requireNotNull(control) { "Tor control unavailable" }
+                            val live = control
                             live.setConf("DisableNetwork", "1")
                             attempts.beginAdvance(now)
                             live.setConf(attempts.bridgeCommands(activeBridgeLines))
                             SessionState.transports("Automatic: ${attempts.current} (${attempts.position}/${attempts.total})")
                             publish(Phase.BLOCKED, "Switching bridge method; waiting for previous circuits to close.")
+                        } catch (_: EngineFault) {
+                            attempts.fail(); recoverNative("Native failure while switching bridges")
                         } catch (_: Exception) {
                             attempts.fail(); failStartup("Automatic bridges", "Safe transition could not be confirmed")
                         } catch (_: LinkageError) {
-                            attempts.fail(); failStartup("Automatic bridges", "Native engine unavailable")
+                            attempts.fail(); recoverNative("Native engine unavailable")
                         }
                         return
                     }
                     AutomaticBridgeAttempts.Decision.EXHAUSTED -> {
                         stopForwarding()
-                        runCatching { control?.setConf("DisableNetwork", "1") }
+                        runCatching { control.setConf("DisableNetwork", "1") }
                         failStartup("Automatic bridges", "All permitted methods exhausted")
                         return
                     }
@@ -355,26 +400,24 @@ class VeylVpnService : VpnService() {
                     if (everForwarded) "Circuit interrupted; waiting for Tor recovery. Captured traffic blocked." else "Tor circuit not ready; captured traffic blocked.", progress)
                 return
             }
-            synchronized(nativeLock) {
-                if (stopping.get() || startupFailure != null) return
-                if (forwarding && (lastPort != port || !TProxyService.TProxyIsRunning())) stopForwarding()
-                if (!forwarding) {
-                    val cfg = File(filesDir, "tunnel-dev.yml")
-                    val torPort = requireNotNull(port)
-                    // Mapped-only default preserves the previously tested configuration. Optional policies use the authenticated boundary.
-                    val proxy = if (networkPolicy.dns != DnsMode.MAPPED || networkPolicy.bypass.isNotEmpty()) PolicyProxy(torPort, networkPolicy) else null
+            if (stopping.get() || startupFailure != null || control.faulted) return
+            if (forwarding && !control.tunnelRunning()) throw EngineFault("Native tunnel worker stopped")
+            if (forwarding && lastPort != port) stopForwarding()
+            if (!forwarding) {
+                val torPort = requireNotNull(port)
+                val proxy = if (networkPolicy.dns != DnsMode.MAPPED || networkPolicy.bypass.isNotEmpty()) PolicyProxy(torPort, networkPolicy) else null
+                synchronized(nativeLock) {
+                    if (stopping.get() || startupFailure != null) { proxy?.close(); return }
                     policyProxy = proxy
-                    writeAtomic(cfg) { it.write(RoutingPolicy.tunnelConfig(proxy?.port ?: torPort, networkPolicy, proxy?.username, proxy?.password).toByteArray(Charsets.UTF_8)) }
-                    val fd = tun?.fd ?: run { proxy?.close(); policyProxy = null; return }
-                    forwarding = TProxyService.TProxyStartService(cfg.absolutePath, fd)
-                    lastPort = port
-                    if (forwarding) autoProbePending = true
-                    if (!forwarding) { policyProxy?.close(); policyProxy = null }
                 }
-                if (!forwarding || !TProxyService.TProxyIsRunning()) {
-                    publish(Phase.BLOCKED, "Tunnel worker unavailable; captured traffic blocked.", 100)
-                    return
-                }
+                val cfg = RoutingPolicy.tunnelConfig(proxy?.port ?: torPort, networkPolicy, proxy?.username, proxy?.password)
+                val descriptor = tun ?: run { clearLocalForwarding(); return }
+                tunnelMayRun = true
+                control.startTunnel(cfg, descriptor)
+                if (stopping.get() || control.faulted || !control.tunnelRunning()) throw EngineFault("Native tunnel did not remain ready")
+                forwarding = true
+                lastPort = port
+                autoProbePending = true
             }
             everForwarded = true
             publish(Phase.TEST_ROUTING, "Tor circuit and tunnel worker reported ready. Traffic and leak tests are unverified.", 100)
@@ -390,12 +433,12 @@ class VeylVpnService : VpnService() {
                 nextRotation = RotationPolicy.next(android.os.SystemClock.elapsedRealtime(), rotationMinutes)
                 requestCircuit()
             }
-        } catch (_: Exception) {
-            stopForwarding()
-            publish(Phase.BLOCKED, "Engine check failed; captured traffic blocked.")
+        } catch (_: EngineFault) {
+            recoverNative("Native engine control or forwarding failed")
+        } catch (e: Exception) {
+            failStartup("Engine check", e.javaClass.simpleName)
         } catch (_: LinkageError) {
-            stopForwarding()
-            publish(Phase.BLOCKED, "Tunnel native library unavailable; captured traffic blocked.")
+            recoverNative("Native engine unavailable")
         }
     }
 
@@ -404,13 +447,19 @@ class VeylVpnService : VpnService() {
         val now = android.os.SystemClock.elapsedRealtime()
         if (lastCircuit != 0L && now - lastCircuit < 10_000) return
         try {
-            val control = tor?.torControlConnection ?: return
+            val control = engine ?: return
             control.signal("NEWNYM")
             lastCircuit = now
             nextRotation = RotationPolicy.next(now, rotationMinutes)
             SessionState.markCircuit()
-            publish(Phase.TEST_ROUTING, "Tor accepted New Circuit request; existing streams are not closed.", 100)
+            forwardingGeneration++
+            torExitConfirmed = false
+            confirmedExitIp = null
+            autoProbePending = false
+            publish(Phase.TEST_ROUTING, "New circuit requested. Existing streams may continue; exit verification pending.", 100)
             afterCircuitPending = true
+        } catch (_: EngineFault) {
+            recoverNative("New Circuit control failed")
         } catch (_: Exception) {
             publish(Phase.BLOCKED, "New Circuit request failed. Checking engine status.")
         }
@@ -418,86 +467,109 @@ class VeylVpnService : VpnService() {
 
     private fun probeExit(afterCircuit: Boolean) {
         val port = lastPort ?: return
-        if (!forwarding || stopping.get() || startupFailure != null || !probeBusy.compareAndSet(false, true)) return
+        val sourceEngine = engine ?: return
+        if (!forwarding || stopping.get() || startupFailure != null || sourceEngine.faulted || !probeBusy.compareAndSet(false, true)) return
         val generation = forwardingGeneration
         SessionState.probeMessage("Checking Tor exit through local SOCKS only…")
         try {
             probes.execute {
+                val outcome = runCatching { TorProbe.check(port) }
                 try {
-                    val result = TorProbe.check(port)
-                    if (!stopping.get() && forwarding && lastPort == port && forwardingGeneration == generation && startupFailure == null) {
-                        SessionState.probeResult(result, afterCircuit)
-                        if (result.isTor && selectedBridgeMode != BridgePolicy.DIRECT) runCatching { worker.execute {
-                            if (!stopping.get() && forwarding && forwardingGeneration == generation && startupFailure == null) {
-                                val circuits = runCatching { tor?.torControlConnection?.getInfo("circuit-status") }.getOrNull()
+                    worker.execute resultHandler@{
+                        try {
+                            // Process results on the same worker as stop, restart and NEWNYM.
+                            if (stopping.get() || !forwarding || lastPort != port || forwardingGeneration != generation ||
+                                startupFailure != null || engine !== sourceEngine || sourceEngine.faulted) return@resultHandler
+                            val result = outcome.getOrNull()
+                            if (result == null) {
+                                torExitConfirmed = false
+                                confirmedExitIp = null
+                                SessionState.probeMessage("Tor exit check failed. No direct fallback was attempted.")
+                                publish(Phase.TEST_ROUTING, "Tor exit check failed; connection verification unavailable.", 100)
+                                return@resultHandler
+                            }
+                            torExitConfirmed = result.isTor
+                            confirmedExitIp = result.ip.takeIf { result.isTor }
+                            SessionState.probeResult(result, afterCircuit)
+                            publish(Phase.TEST_ROUTING, if (result.isTor) "Tor exit confirmed. Device privacy tests are not verified." else "Tor exit could not be confirmed. See diagnostics.", 100)
+                            if (result.isTor && selectedBridgeMode != BridgePolicy.DIRECT) {
+                                val circuits = runCatching { sourceEngine.getInfo("circuit-status") }.getOrNull()
                                 val method = circuits?.let { TransportSelection.observed(it, activeBridgeLines) }
-                                if (method != null && method != observedTransport) {
+                                if (method != null && method != observedTransport && !sourceEngine.faulted) {
                                     observedTransport = method
                                     ConnectionSettings.prefs(this).edit().putString(ConnectionSettings.LAST_TRANSPORT, method).apply()
                                     SessionState.transports("Observed built bridge circuits: $method")
                                 }
                             }
-                        } }
+                        } finally { probeBusy.set(false) }
                     }
-                } catch (_: Exception) {
-                    if (!stopping.get() && forwarding && forwardingGeneration == generation) SessionState.probeMessage("Tor exit check failed. No direct fallback was attempted.")
-                } finally { probeBusy.set(false) }
+                } catch (_: java.util.concurrent.RejectedExecutionException) { probeBusy.set(false) }
             }
         } catch (_: java.util.concurrent.RejectedExecutionException) { probeBusy.set(false) }
     }
 
-    private fun stopForwarding() = synchronized(nativeLock) {
-        if (forwarding) {
+    private fun clearLocalForwarding() = synchronized(nativeLock) {
+        if (forwarding || tunnelMayRun) {
             forwardingGeneration++
             SessionState.invalidateExit()
         }
+        torExitConfirmed = false
+        confirmedExitIp = null
         autoProbePending = false
         afterCircuitPending = false
         nextRotation = null
-        policyProxy?.close()
+        runCatching { policyProxy?.close() }
         policyProxy = null
-        if (forwarding) {
-            // External descriptor remains owned by this VPN service.
-            try { TProxyService.TProxyStopService() } catch (_: Exception) {} catch (_: LinkageError) {}
-        }
-        runCatching { AtomicFile(File(filesDir, "tunnel-dev.yml")).delete() }
         forwarding = false
         lastPort = null
+    }
+
+    /** Only the VPN worker issues native commands. Never start another tunnel without stop confirmation. */
+    private fun stopForwarding() {
+        val mightRun = tunnelMayRun
+        clearLocalForwarding()
+        if (mightRun) {
+            val client = engine ?: throw EngineFault("Tunnel owner unavailable")
+            client.stopTunnel()
+            tunnelMayRun = false
+        }
     }
 
     private fun stopSession() {
         if (!stopping.compareAndSet(false, true)) return
         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(SESSION_REQUESTED, false).commit()
-        publish(Phase.STOPPING, "Stopping test VPN. Direct connectivity will resume.")
+        publish(Phase.STOPPING, "Disconnecting VeylRoute.")
         watcher?.close(); watcher = null
         worker.shutdownNow()
         probes.shutdownNow()
+        // Retire immediately; an in-flight IPC command must not start a replacement.
+        engine?.retire()
         Thread {
-            // Wait for startup/configuration work to finish before deleting runtime files.
             runCatching { worker.awaitTermination(15, TimeUnit.SECONDS) }
-            stopForwarding()
-            runCatching { BridgeTransport.stop() }
+            val old = engine
+            old?.retire()
+            val retired = old == null || old.awaitRetirement(15_000)
+            clearLocalForwarding()
             main.post {
-                cleanup()
-                publish(Phase.IDLE, "VPN stopped. Direct connectivity may resume.")
-                stopForeground(STOP_FOREGROUND_REMOVE)
-                stopSelf()
+                if (!retired && tun != null && prepare(this) == null) {
+                    stopping.set(false)
+                    startupFailure = "Could not confirm engine shutdown. Disconnect again or use Android VPN settings."
+                    publish(Phase.BLOCKED, requireNotNull(startupFailure))
+                } else {
+                    if (retired) cleanupRetiredFiles()
+                    cleanup()
+                    started.set(false)
+                    publish(Phase.IDLE, "VPN disconnected. Normal network settings apply.")
+                    stopForeground(STOP_FOREGROUND_REMOVE)
+                    getSystemService(NotificationManager::class.java).cancel(NOTIFICATION)
+                    stopSelf()
+                }
             }
         }.start()
     }
 
     private fun cleanup() {
-        tor = null
-        if (receiverRegistered) {
-            LocalBroadcastManager.getInstance(this).unregisterReceiver(torEvents)
-            receiverRegistered = false
-        }
-        if (bound) {
-            try { unbindService(connection) } catch (_: IllegalArgumentException) {}
-            bound = false
-        }
-        runtimeTorrc?.let { runCatching { AtomicFile(it).delete() } }
-        runtimeTorrc = null
+        clearLocalForwarding()
         try { tun?.close() } catch (_: Exception) {}
         tun = null
     }
@@ -512,9 +584,13 @@ class VeylVpnService : VpnService() {
         watcher?.close(); watcher = null
         worker.shutdownNow()
         probes.shutdownNow()
-        stopForwarding()
-        runCatching { BridgeTransport.stop() }
+        engine?.retire()
+        if (engine?.retirementConfirmed != false) cleanupRetiredFiles()
         cleanup()
+        started.set(false)
+        notificationRevision.incrementAndGet()
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        getSystemService(NotificationManager::class.java).cancel(NOTIFICATION)
         if (SessionState.status.value.phase != Phase.ERROR) {
             SessionState.publish(SessionStatus(Phase.IDLE, "VPN service ended. Protection is not active."))
         }
@@ -524,29 +600,54 @@ class VeylVpnService : VpnService() {
 
     private fun publish(phase: Phase, detail: String, progress: Int = 0) {
         if (stopping.get() && phase !in setOf(Phase.STOPPING, Phase.IDLE)) return
+        if (phase == Phase.TEST_ROUTING && (!forwarding || engine?.faulted != false)) return
         val failure = startupFailure
         if (failure != null && phase !in setOf(Phase.STOPPING, Phase.IDLE)) {
             if (phase != Phase.BLOCKED || detail != failure) return
         }
+        val revision = notificationRevision.incrementAndGet()
         SessionState.publish(SessionStatus(phase, detail, progress))
         main.post {
+            if (revision != notificationRevision.get()) return@post
             QuickConnectTile.refresh(this)
-            if (started.get() && !stopping.get()) {
-                getSystemService(NotificationManager::class.java).notify(NOTIFICATION, notification(detail))
-            }
+            val nm = getSystemService(NotificationManager::class.java)
+            if (started.get() && phase in setOf(Phase.STARTING, Phase.TEST_ROUTING, Phase.BLOCKED, Phase.STOPPING)) {
+                nm.notify(NOTIFICATION, notification(phase, detail, progress))
+            } else nm.cancel(NOTIFICATION)
         }
     }
 
-    private fun notification(message: String): Notification {
+    /** Actions are explicit, immutable, and never start a disconnected VPN. */
+    private fun notification(phase: Phase, message: String, progress: Int): Notification {
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        val stop = PendingIntent.getService(this, 1, Intent(this, VeylVpnService::class.java).setAction(STOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        return Notification.Builder(this, CHANNEL)
-            .setSmallIcon(android.R.drawable.ic_lock_lock)
-            .setContentTitle("VeylRoute — development VPN")
-            .setContentText(message)
+        val stop = PendingIntent.getService(this, 1, Intent(this, VeylVpnService::class.java).setAction(STOP).setData(notificationSessionUri), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val circuit = PendingIntent.getService(this, 2, Intent(this, VeylVpnService::class.java).setAction(NEW_CIRCUIT).setData(notificationSessionUri), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val ready = phase == Phase.TEST_ROUTING && forwarding && !stopping.get() && engine?.faulted == false && startupFailure == null
+        val displayedPhase = if (phase == Phase.TEST_ROUTING && !ready) Phase.BLOCKED else phase
+        val title = when (displayedPhase) {
+            Phase.STARTING -> if (recovery.restarts > 0) "VeylRoute · Reconnecting" else "VeylRoute · Connecting"
+            Phase.TEST_ROUTING -> if (torExitConfirmed) "VeylRoute · Connected to Tor" else "VeylRoute · Tor connection ready"
+            Phase.BLOCKED -> "VeylRoute · Connection interrupted"
+            Phase.STOPPING -> "VeylRoute · Disconnecting"
+            else -> "VeylRoute"
+        }
+        val displayMessage = if (phase == Phase.TEST_ROUTING && !ready) "Connection interrupted. Checking engine status." else message
+        val summary = if (ready && torExitConfirmed) confirmedExitIp?.let { "Tor exit: $it" } ?: "Tor exit confirmed" else displayMessage
+        val builder = Notification.Builder(this, CHANNEL)
+            .setSmallIcon(R.drawable.ic_veylroute_tile)
+            .setContentTitle(title)
+            .setContentText(summary)
+            .setStyle(Notification.BigTextStyle().bigText(if (ready && torExitConfirmed) summary + "\n" + displayMessage else displayMessage))
             .setContentIntent(open)
+            .setCategory(Notification.CATEGORY_SERVICE)
+            .setVisibility(Notification.VISIBILITY_PRIVATE)
+            .setOnlyAlertOnce(true)
             .setOngoing(true)
-            .addAction(Notification.Action.Builder(null, "Stop VPN", stop).build())
-            .build()
+            .setShowWhen(false)
+        if (phase == Phase.STARTING) builder.setProgress(100, progress.coerceIn(0, 100), progress == 0)
+        if (phase != Phase.STOPPING) builder.addAction(Notification.Action.Builder(null, "Disconnect", stop).build())
+        if (ready)
+            builder.addAction(Notification.Action.Builder(null, "New circuit", circuit).build())
+        return builder.build()
     }
 }

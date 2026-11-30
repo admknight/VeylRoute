@@ -55,7 +55,19 @@ class MainActivity : ComponentActivity() {
         if (result.resultCode == Activity.RESULT_OK) command(VeylVpnService.START)
         else SessionState.publish(SessionStatus(Phase.IDLE, "VPN permission was not granted."))
     }
+    private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (!granted) android.widget.Toast.makeText(this, "VPN can still connect. Enable notifications in Settings for status and quick actions.", android.widget.Toast.LENGTH_LONG).show()
+        requestVpnConsent()
+    }
     private fun connect() {
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED &&
+            !prefs.getBoolean("notification_permission_asked", false)) {
+            prefs.edit().putBoolean("notification_permission_asked", true).apply()
+            notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        } else requestVpnConsent()
+    }
+    private fun requestVpnConsent() {
         val request = VpnService.prepare(this)
         if (request == null) command(VeylVpnService.START) else consent.launch(request)
     }
@@ -354,6 +366,9 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                             Text("Optional. Only while Tor forwarding reports ready; existing streams are not closed and a new IP is not guaranteed.", color = mutedColor)
+                            }
+                            SettingsLink("Connection notification", "Manage the ongoing connection status and quick actions") {
+                                runCatching { startActivity(Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName)) }
                             }
                             SettingsLink("Diagnostics", "Check your connection or troubleshoot problems") { page = Page.HEALTH }
                             SettingsLink("Updates", "Application and engine components") { page = Page.UPDATES }

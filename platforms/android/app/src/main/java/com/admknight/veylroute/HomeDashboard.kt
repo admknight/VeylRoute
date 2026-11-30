@@ -31,7 +31,7 @@ import java.util.Locale
     val elapsed = if (status.active && start > 0L) ((now - start).coerceAtLeast(0L) / 1000L) else 0L
     val title = when(status.phase) {
         Phase.IDLE -> "Disconnected"; Phase.STARTING -> "Connecting"; Phase.TEST_ROUTING -> "Tor connection ready"
-        Phase.BLOCKED -> "Connection blocked"; Phase.STOPPING -> "Disconnecting"; Phase.ERROR -> "Connection failed"
+        Phase.BLOCKED -> "Connection interrupted"; Phase.STOPPING -> "Disconnecting"; Phase.ERROR -> "Connection failed"
     }
     val control = when(status.phase) {
         Phase.STARTING -> "Cancel"; Phase.STOPPING -> "Stopping"; Phase.BLOCKED -> "Stop VPN"
@@ -59,11 +59,11 @@ import java.util.Locale
             Phase.IDLE -> "VeylRoute is not connected. Your device uses its normal network settings."
             Phase.STARTING -> "Finding a Tor connection. Routed apps cannot connect yet."
             Phase.TEST_ROUTING -> "Tor reports a working circuit. See diagnostics for verification."
-            Phase.BLOCKED -> "Routed traffic is blocked. Open diagnostics for help, or stop to return to normal internet."
+            Phase.BLOCKED -> status.detail
             Phase.STOPPING -> "Closing your connection."
             Phase.ERROR -> "Could not start the connection. Open diagnostics for help."
         }, color=MaterialTheme.colorScheme.onSurfaceVariant, textAlign=TextAlign.Center,style=MaterialTheme.typography.bodySmall)
-        if (status.phase in setOf(Phase.STARTING,Phase.BLOCKED)) {
+        if (status.phase == Phase.STARTING) {
             LinearProgressIndicator(progress={status.progress.coerceIn(0,100)/100f},modifier=Modifier.fillMaxWidth())
             Text("Connecting: ${status.progress}%",style=MaterialTheme.typography.labelMedium)
         }
