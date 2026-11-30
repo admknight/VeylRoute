@@ -1,6 +1,7 @@
 package com.admknight.veylroute
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
@@ -47,10 +48,10 @@ object BridgeStore {
         return BridgeSettings(mode, lines)
     }
 
-    @Synchronized fun save(context: Context, mode: String, text: String): BridgeSettings {
+    @Synchronized fun writeToEditor(editor: SharedPreferences.Editor, mode: String, text: String): BridgeSettings {
         val lines = BridgePolicy.parse(text)
         BridgePolicy.validateMode(mode, lines)
-        val editor = context.getSharedPreferences(VeylVpnService.PREFS, Context.MODE_PRIVATE).edit().putString(MODE, mode)
+        editor.putString(MODE, mode)
         if (lines.isEmpty()) editor.remove(PAYLOAD) else {
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(Cipher.ENCRYPT_MODE, key(true))
@@ -59,7 +60,13 @@ object BridgeStore {
             val encrypted = cipher.doFinal(lines.joinToString("\n").toByteArray(Charsets.UTF_8))
             editor.putString(PAYLOAD, Base64.encodeToString(cipher.iv + encrypted, Base64.NO_WRAP))
         }
-        check(editor.commit()) { "Could not save bridge settings." }
         return BridgeSettings(mode, lines)
+    }
+
+    @Synchronized fun save(context: Context, mode: String, text: String): BridgeSettings {
+        val editor = context.getSharedPreferences(VeylVpnService.PREFS, Context.MODE_PRIVATE).edit()
+        val result = writeToEditor(editor, mode, text)
+        check(editor.commit()) { "Could not save bridge settings." }
+        return result
     }
 }

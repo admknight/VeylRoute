@@ -23,26 +23,38 @@ object BridgeTransport {
                 override fun stopped(name: String?, error: Exception?) = Unit
             }).also { controller = it }
         }
+        val automatic = settings.mode == BridgePolicy.AUTO
+        val available = lines.map { it.substringBefore(' ') }.toSet()
+        val order = if (automatic) TransportSelection.order(available, ConnectionSettings.prefs(context).getString(ConnectionSettings.LAST_TRANSPORT, null)) else available.sorted()
+        val ports = linkedMapOf<String,Int>()
         try {
-            val transports = lines.map { it.substringBefore(' ') }.toSet().sorted()
-            if (BridgePolicy.SNOWFLAKE in transports) {
-                val args = PublicBridges.snowflake.first().split(' ').drop(3).associate {
-                    val pair = it.split("=", limit = 2); pair[0] to pair[1]
+            for (name in order) {
+                try {
+                    if (name == BridgePolicy.SNOWFLAKE) {
+                        val args = PublicBridges.snowflake.first().split(' ').drop(3).associate {
+                            val pair = it.split("=", limit = 2); pair[0] to pair[1]
+                        }
+                        instance.snowflakeBrokerUrl = args.getValue("url")
+                        instance.snowflakeFrontDomains = args.getValue("fronts")
+                        instance.snowflakeIceServers = args.getValue("ice")
+                        instance.snowflakeAmpCacheUrl = ""
+                        instance.snowflakeSqsUrl = ""
+                        instance.snowflakeSqsCreds = ""
+                    }
+                    running.add(name)
+                    instance.start(name, null)
+                    val port = instance.port(name)
+                    check(port in 1L..65535L) { "Transport did not expose a valid local port." }
+                    ports[name] = port.toInt()
+                } catch (e: Exception) {
+                    // Do not silently move an explicit method to another one. In Automatic, only
+                    // continue if a failed local transport is fully stopped. No direct fallback.
+                    if (name in running) { instance.stop(name); running.remove(name) }
+                    if (!automatic) throw e
                 }
-                instance.snowflakeBrokerUrl = args.getValue("url")
-                instance.snowflakeFrontDomains = args.getValue("fronts")
-                instance.snowflakeIceServers = args.getValue("ice")
-                instance.snowflakeAmpCacheUrl = ""
-                instance.snowflakeSqsUrl = ""
-                instance.snowflakeSqsCreds = ""
             }
-            return transports.associateWith { name ->
-                running.add(name)
-                instance.start(name, null)
-                val port = instance.port(name)
-                check(port in 1L..65535L) { "Transport did not expose a valid local port." }
-                port.toInt()
-            }
+            check(ports.isNotEmpty()) { "No permitted bridge transport started." }
+            return ports.toMap()
         } catch (e: Throwable) {
             runCatching { stop() }
             throw e
@@ -50,11 +62,13 @@ object BridgeTransport {
     }
 
     @Synchronized fun stop() {
-        // Preserve failed stop entries for a subsequent cleanup attempt.
         val instance = controller ?: return
+        var failure: Throwable? = null
         running.toList().forEach { name ->
-            instance.stop(name)
-            running.remove(name)
+            try { instance.stop(name); running.remove(name) }
+            catch (e: Exception) { if (failure == null) failure = e }
+            catch (e: LinkageError) { if (failure == null) failure = e }
         }
+        failure?.let { throw it }
     }
 }

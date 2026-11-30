@@ -27,3 +27,38 @@ Tor is primarily TCP; arbitrary UDP cannot be passed through as an ordinary VPN.
 
 ## Next unresolved functional work
 Prioritize proven connection and bridge path on a real device, then complete recovery, privacy verification, exit availability/health, first run, Android-appropriate update flow, and alternative transports. Keep this file aligned with actual evidence; no checkbox-only claim of completion.
+
+
+# Android v1 modernization — source checkpoint, no build
+
+Baseline: `a2aa4235979ec6dadccee2a77e27e0299383a316` on `develop/android`. Existing Windows/Linux branches and release assets are out of scope. Owner authorized this source-only push without running a build. This does not approve an APK, release or privacy qualification.
+
+| Requirement | Local source disposition | Outstanding evidence / implementation |
+|---|---|---|
+| Independent native Kotlin / Compose Android edition, Android 10+ | Existing baseline retained; navigation, dashboard, preferences, profiles, tile, network watcher separated into components | Android build and target runtime |
+| Home, Locations, Privacy, Settings; uncluttered dashboard | Four primary tabs, power control, elapsed time, actual reported progress/exit IP, connection summaries and diagnostics moved off Home | Adaptive shell and sized controls added; host layout rules pass. Device visual, accessibility and responsive layout checks remain; actual exit geography not independently verified |
+| System/dark/light appearance | Dedicated native Material 3 theme; system/dark/light and wallpaper palette opt-in on API 31+, branded fallback and saved light/dark migration. Host preference/contrast rules pass | Android dynamic color rendering, system bars and appearance changes on device |
+| Fixed, pool, random, exit availability | Existing selection retained; local fresh-count policy distinguishes zero vs unknown, six-hour freshness bound with five-minute clock tolerance | Test real Onionoo response and actual exits; profile/connection fresh snapshot enforcement not yet complete |
+| Private obfs4/WebTunnel, Snowflake, explicit direct | Existing parsers, official bridge retrieval links and encrypted current bridge store retained | On-device all transports; verify upstream IPtProxy artifact and notices |
+| Automatic permitted transport selection | Last observed first-hop transport preference, available listener selection, partial local start failure handling, no direct fallback | Bounded sequential bridge switching is implemented in local source and policy-tested. Live failover and bounded fatal native-engine restart remain unqualified/incomplete. |
+| Separate routing modes, searchable apps and icons | Existing baseline retained, validated settings model rejects empty selected mode and own app UID rule | Device traffic capture and app rule tests; transport UID excluded |
+| DNS policies and website exceptions | Existing mapped and three DoH choices; validated custom HTTPS DNS endpoint and exact-host compatibility; proxy patch prepared | Android compile, resolver response, DNS/IPv6 packet trace, exact-host bypass and authenticated proxy tests |
+| Manual/optional scheduled circuit requests | Existing authenticated NEWNYM, rate limit retained; monotonic ready-only scheduling and queued exit recheck added | Device circuit request, existing streams, timing and actual IP observation |
+| Recovery, fail-closed routing, Always-on/lockdown | Existing capture/lockdown controls retained; default recovery true for new preferences, physical network observation, recheck forwarding on network changes | Real network handoffs, native-stop failure, fatal engine restart, process death, revoke and lockdown tests; no promise of complete OS-wide containment |
+| Profiles | Local encrypted AES-GCM records, separate saved configuration, atomic preference edit, apply and delete confirmation | Android Keystore, profile round-trip on device, rotation and state races |
+| Import/export | Versioned bounded format with no private bridge field, explicit apply confirmation, validation before write | Storage Access Framework runtime, denied access, interrupted writes, cross-version migration; private bridge backup deliberately excluded |
+| Quick Settings and notifications | Tile reflects reported phase and opens existing connect/stop confirmation; existing notifications retained | Tile lifecycle, permission, locked screen, Android 10–current API tests |
+| Health, setup, diagnostics, battery guidance | Existing local preflight and setup help; classified timestamped log, network and transport status, battery settings link | Beginner-first welcome, simplified setup guidance and collapsible advanced connection settings added. Guided first-run UX and complete UI polishing still need device validation; independent leak-test evidence not available |
+| Secure application/component updates and About | Existing distinct GitHub/Play channels and verified whole-app updater retained | Upgrade, rollback, signing continuity, distribution and full notice checks |
+| Permanent production signing and release | Existing protected production-signing workflow preserved; candidate RC2 / 10011 and planned stable 10012 only in offline overlay | Owner-generated production certificate and secrets, signed production candidate, complete release acceptance and explicit user approval |
+
+## Evidence
+
+- Original baseline CI run 46328516077 passed debug and unsigned RC1 build and packaging. This is **not** CI for the local changes.
+- Exact Git blob identity checked for copied MainActivity, VeylVpnService, BridgePolicy, RoutingPolicy and PublicBridges. MainActivity and VeylVpnService transforms executed on exact source copies. All 19 pinned repository baseline blob identities must match before this source-only update. Android compilation and actual device qualification have not run.
+- Local Kotlin/JVM policy checks: 61 passed (including adaptive, theme and automatic bridge attempt checks). These cover settings serialization, private bridge exclusion, strict transport policy, timer logic, DoH validation and snapshot freshness. They do not exercise Android or native libraries.
+- Kotlin PSI syntax parser checked 16 component files, two integrated source files and the new unit test source: zero parse errors. This is not Android type checking or APK validation.
+- Environment: JDK/Kotlin compiler present; no Gradle, Android SDK or ADB; GitHub DNS/clone failed. Connector source reads were available, but not a local complete repository checkout.
+
+**Release state: BLOCKED. Source-only checkpoint; no APK, no build or release authorized.**
+

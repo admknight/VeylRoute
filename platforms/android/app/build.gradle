@@ -23,8 +23,8 @@ android {
         // Pinned HevSocks5Tunnel AAR declares API 29 minimum.
         minSdk 29
         targetSdk 36
-        versionCode qualifiedRelease ? 10010 : (qualificationCandidate ? 10009 : 10007)
-        versionName qualifiedRelease ? '1.0.0' : (qualificationCandidate ? '1.0.0-rc.1' : '1.0.0-dev')
+        versionCode qualifiedRelease ? 10012 : (qualificationCandidate ? 10011 : 10010)
+        versionName qualifiedRelease ? '1.0.0' : (qualificationCandidate ? '1.0.0-rc.2' : '1.0.0-dev')
         buildConfigField 'boolean', 'QUALIFIED_RELEASE', 'false'
         buildConfigField 'boolean', 'QUALIFICATION_CANDIDATE', 'false'
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'

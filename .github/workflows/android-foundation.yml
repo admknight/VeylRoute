@@ -1,7 +1,8 @@
 name: Android v1.0 development build (not release-qualified)
 on:
   push:
-    branches: [main, feature/android-v1.0, develop/android]
+    # Active Android development is manual-build only until owner authorization.
+    branches: [main, feature/android-v1.0]
     paths:
       - 'platforms/android/**'
       - '.github/workflows/android-foundation.yml'
@@ -91,8 +92,8 @@ jobs:
           aapt2="$(find "$sdk/build-tools" -type f -name aapt2 | sort -V | tail -n 1)"
           "$aapt2" dump badging "$apk" > candidate-badging.txt
           grep -F "package: name='com.admknight.veylroute'" candidate-badging.txt
-          grep -F "versionCode='10009'" candidate-badging.txt
-          grep -F "versionName='1.0.0-rc.1'" candidate-badging.txt
+          grep -F "versionCode='10011'" candidate-badging.txt
+          grep -F "versionName='1.0.0-rc.2'" candidate-badging.txt
           if grep -q '^application-debuggable' candidate-badging.txt; then echo "::error::Candidate is debuggable"; exit 1; fi
           for abi in arm64-v8a armeabi-v7a x86_64; do
             for lib in libtor.so libhev-socks5-tunnel.so libgojni.so; do unzip -Z1 "$apk" | grep -Fx "lib/$abi/$lib"; done
@@ -100,7 +101,7 @@ jobs:
           unzip -Z1 "$apk" | grep -Fx assets/tor-geoip/geoip
           unzip -Z1 "$apk" | grep -Fx assets/tor-geoip/geoip6
           mkdir -p unsigned-candidate
-          cp "$apk" unsigned-candidate/VeylRoute-Android-1.0.0-rc.1-unsigned.apk
+          cp "$apk" unsigned-candidate/VeylRoute-Android-1.0.0-rc.2-unsigned.apk
           (cd unsigned-candidate && sha256sum *.apk > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         if: github.repository == 'admknight/VeylRoute' && github.ref == 'refs/heads/develop/android' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
@@ -163,12 +164,12 @@ jobs:
           signer="$(find "$sdk/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           aapt2="$(dirname "$signer")/aapt2"
           test -x "$signer" && test -x "$aapt2"
-          input="unsigned-input/VeylRoute-Android-1.0.0-rc.1-unsigned.apk"
+          input="unsigned-input/VeylRoute-Android-1.0.0-rc.2-unsigned.apk"
           (cd unsigned-input && sha256sum -c SHA256SUMS.txt)
           "$aapt2" dump badging "$input" > "$work/input.txt"
           if grep -q '^application-debuggable' "$work/input.txt"; then exit 1; fi
           mkdir "$work/payload"
-          output="$work/payload/VeylRoute-Android-1.0.0-rc.1-GitHub.apk"
+          output="$work/payload/VeylRoute-Android-1.0.0-rc.2-GitHub.apk"
           "$signer" sign --ks "$work/production.p12" --ks-type PKCS12 --ks-key-alias "$KEY_ALIAS" \
             --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD --v1-signing-enabled false \
             --v2-signing-enabled true --v3-signing-enabled true --out "$output" "$input"
@@ -180,7 +181,7 @@ jobs:
           "$aapt2" dump badging "$output" > "$work/output.txt"
           before="$(grep '^package:' "$work/input.txt")"
           after="$(grep '^package:' "$work/output.txt")"
-          [[ "$before" == "$after" && "$after" == *"name='com.admknight.veylroute'"* && "$after" == *"versionCode='10009'"* && "$after" == *"versionName='1.0.0-rc.1'"* ]] || exit 1
+          [[ "$before" == "$after" && "$after" == *"name='com.admknight.veylroute'"* && "$after" == *"versionCode='10011'"* && "$after" == *"versionName='1.0.0-rc.2'"* ]] || exit 1
           if grep -q '^application-debuggable' "$work/output.txt"; then exit 1; fi
           printf '%s\nSHA-256 certificate: %s\nCommit: %s\n' "$after" "$expected" "$GITHUB_SHA" > "$work/payload/IDENTITY.txt"
           printf '%s\n' 'Production-signed qualification candidate only. Privacy and restricted-network behavior not qualified. Not a stable release.' > "$work/payload/QUALIFICATION-ONLY.txt"

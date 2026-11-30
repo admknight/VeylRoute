@@ -204,8 +204,8 @@ class PolicyProxy(private val torPort: Int, private val policy: NetworkPolicy) :
     }
     private fun doh(query: ByteArray): ByteArray {
         require(query.size in 12..4096 && query[2].toInt() and 128 == 0)
-        val host = requireNotNull(policy.dns.host)
-        val path = requireNotNull(policy.dns.path)
+        val host = requireNotNull(policy.dohHost)
+        val path = requireNotNull(policy.dohPath)
         val raw = torSocket(Address(3,host.toByteArray(Charsets.US_ASCII),443))
         raw.use {
             try {

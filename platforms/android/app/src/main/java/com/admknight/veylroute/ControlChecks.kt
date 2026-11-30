@@ -36,7 +36,7 @@ object ControlChecks {
         val key = if (mode == RoutingPolicy.SELECTED_APPS) VeylVpnService.TOR_APPS else VeylVpnService.BYPASS
         val packages = RoutingPolicy.routedPackages(mode, prefs.getStringSet(key, emptySet())?.toSet() ?: emptySet(), context.packageName)
         packages.forEach { context.packageManager.getApplicationInfo(it, 0) }
-        val networkPolicy = NetworkPolicy(DnsMode.parse(prefs.getString(NetworkPolicy.DNS_PREF, DnsMode.MAPPED.name) ?: DnsMode.MAPPED.name), NetworkPolicy.hosts(prefs.getString(NetworkPolicy.HOST_PREF, "") ?: ""))
+        val networkPolicy = ConnectionSettings.network(prefs)
         val bridges = BridgeStore.load(context)
         val countries = RoutingPolicy.countries(prefs.getString(VeylVpnService.EXITS, "") ?: "")
         for (name in listOf("geoip", "geoip6")) context.assets.open("tor-geoip/$name").use { check(it.read() != -1) }
@@ -50,7 +50,7 @@ object ControlChecks {
             "Preflight does not verify Tor, DNS or leak protection."
     }
 
-    fun exitAvailability(): Map<String, Int> {
+    fun exitAvailability(): ExitAvailability {
         val obj = JSONObject(httpsJson("https://onionoo.torproject.org/details?type=relay&running=true&flag=Exit&fields=country"))
         val relays = obj.getJSONArray("relays")
         val result = mutableMapOf<String, Int>()
@@ -58,7 +58,8 @@ object ControlChecks {
             val code = relays.getJSONObject(i).optString("country").uppercase(java.util.Locale.ROOT)
             if (code.length == 2 && code.all { it in 'A'..'Z' }) result[code] = (result[code] ?: 0) + 1
         }
-        return result
+        val published = java.time.LocalDateTime.parse(obj.getString("relays_published"), java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")).toInstant(java.time.ZoneOffset.UTC).toEpochMilli()
+        return ExitAvailability(result, published, System.currentTimeMillis())
     }
 
     data class Update(val summary: String, val url: String?, val asset: VerifiedUpdate.Asset? = null)

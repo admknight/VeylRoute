@@ -14,3 +14,24 @@ Record result and device OS for each check:
 9. Production publication requires all applicable acceptance evidence, upstream license/provenance, a securely provisioned persistent signing key and a signed Android-only release; no debug APK as stable.
 
 CI is source/compile/unit/packaging evidence only. Device screenshots of connected state do not establish leak freedom.
+
+
+## Modernization acceptance additions (not executed)
+
+- Verify four-tab navigation, all secondary pages, back behavior, small screens, rotation, font scaling, TalkBack, dark/light/system appearance, activity log and first-run guidance on API 29 and current Android.
+- Save, apply and delete encrypted local profiles; verify key-loss handling, no secret output, atomic saved policy and no changes while VPN active. Export portable settings and inspect bytes; import invalid/oversize/tampered/unsupported files; require an explicit confirmation and unchanged saved policy on rejection. Verify private bridge material is omitted.
+- Compare real transport bootstrap on Wi-Fi/mobile, explicit obfs4/WebTunnel/Snowflake and automatic last-success selection. Simulate individual listener failures and complete connection failures. Verify full bounded sequential failover, no implicit direct fallback, fatal engine restart and no uncaptured routing during retries.
+- Validate fresh/stale/unknown availability, random selection and actual exit policy. Do not infer exit geography from country preferences alone.
+- Verify scheduled and manual NEWNYM behavior while ready, pause/resume when blocked, rate limits, no new-IP promise and no existing stream closure assumption.
+- Verify custom DoH through Tor, TLS hostname validation, resolver behavior, DNS/IPv6/TCP/UDP capture, exact-host exception boundaries, app include/exclude modes, native failures and network switching with independent packet traces. Exercise system lockdown and process death.
+- Verify Quick Settings tile, confirmation flow, notification actions, battery restrictions, recovery, permission revocation and restart.
+- Check production-signed non-debuggable APK identity, cert, versions, ARM/native dependencies, secure delivery, in-place signed upgrade, preserved settings, channel-specific update verification, no embedded secrets, complete native/data notices and performance.
+- Device and production acceptance cannot be replaced by host tests or syntax parsing. The owner authorized this source-only checkpoint push without running a build. Obtain explicit approval before building or publishing; never publish an unqualified app.
+
+### Adaptive and Material You acceptance
+
+- Test actual window widths 320, 360, 412, 600, 840, 1200 dp in portrait/landscape and split-screen, with normal and enlarged text (1.3x, 1.5x, 2x), display-size changes, keyboard and system-bar insets. Check for clipping, horizontal scroll, overlap, missing actions, accessible targets and natural scroll behavior. Device window changes must not silently change connection policy or interrupt service.
+- Verify navigation bar/rail transitions, Back, page state, country and app lists, profile and bridge editors, modal dialogs, and touch and TalkBack navigation. Actual screen rendering has not been tested.
+- Verify Material 3 system/dark/light choice, persisted wallpaper-color opt-in on API 31+, branded fallback on API 29-30, correct surface/container/foreground roles, legible system bars, Android contrast settings and runtime theme changes. Contrast checks cover only the explicitly tested static brand pairs, not all rendered states or dynamic palettes. Appearance must not alter routing, saved private bridge data or security state.
+- Observe a novice user independently complete first connection, location selection, disconnect, understand a blocked connection, find alternative methods and read a clear privacy explanation. Advanced controls remain discoverable but do not obstruct a basic connection. No novice usability claim before observed completion.
+

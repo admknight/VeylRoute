@@ -87,12 +87,16 @@ object BridgePolicy {
     }
 
     fun torLines(mode: String, lines: List<String>, ports: Map<String, Int>): List<String> {
-        val active = activeLines(mode, lines)
+        val configured = activeLines(mode, lines)
         if (mode == DIRECT) return listOf("UseBridges 0")
+        val permitted = configured.map { it.substringBefore(' ') }.toSet()
+        require(ports.keys.all { it in permitted } && ports.values.all { it in 1..65535 }) { "Invalid bridge transport listener." }
+        val active = if (mode == AUTO) configured.filter { it.substringBefore(' ') in ports.keys } else configured
         val transports = active.map { it.substringBefore(' ') }.toSet()
         require(transports.isNotEmpty() && transports.all { ports[it] in 1..65535 }) { "Selected bridge transport is unavailable." }
-        return listOf("UseBridges 1") + transports.sorted().map { "ClientTransportPlugin $it socks5 127.0.0.1:${ports.getValue(it)}" } +
-            active.map { "Bridge $it" }
+        val order = ports.keys.filter { it in transports }
+        return listOf("UseBridges 1") + order.map { "ClientTransportPlugin $it socks5 127.0.0.1:${ports.getValue(it)}" } +
+            order.flatMap { name -> active.filter { it.startsWith("$name ") }.map { "Bridge $it" } }
     }
 
     fun torLines(mode: String, lines: List<String>, port: Int?): List<String> =

@@ -2,7 +2,10 @@ package com.admknight.veylroute
 
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import androidx.compose.runtime.mutableStateOf
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
 
 enum class Phase { IDLE, STARTING, TEST_ROUTING, BLOCKED, STOPPING, ERROR }
 data class SessionStatus(val phase: Phase = Phase.IDLE, val detail: String = "No VPN is active.", val progress: Int = 0) {
@@ -15,11 +18,21 @@ object SessionState {
     val beforeCircuit = mutableStateOf("Not checked")
     val probe = mutableStateOf("Not checked")
     val sessionExits = mutableStateOf("Automatic")
+    val sessionTransports = mutableStateOf("Not selected")
+    val sessionStarted = mutableStateOf(0L)
+    val network = mutableStateOf("Network state not checked")
     private val handler = Handler(Looper.getMainLooper())
+    private var lastDetail: String? = null
+    private val clockFormat = DateTimeFormatter.ofPattern("HH:mm:ss")
     fun resetDiagnostics(countries: Set<String>) { handler.post {
         exitIp.value = "Not checked"; beforeCircuit.value = "Not checked"; probe.value = "Not checked"
         sessionExits.value = countries.sorted().joinToString(", ").ifBlank { "Automatic" }
+        sessionTransports.value = "Preparing connection method"; network.value = "Checking underlying network"
+        sessionStarted.value = 0L; lastDetail = null
     } }
+    fun captureStarted() { handler.post { sessionStarted.value = SystemClock.elapsedRealtime() } }
+    fun transports(text: String) { handler.post { sessionTransports.value = text } }
+    fun network(text: String) { handler.post { network.value = text } }
     fun invalidateExit() { handler.post {
         exitIp.value = "Not checked"; beforeCircuit.value = "Not checked"
         probe.value = "Routing interrupted; exit must be checked again."
@@ -36,8 +49,12 @@ object SessionState {
         handler.post {
             if (status.value != next) {
                 status.value = next
-                // Progress still updates, but consecutive identical activity entries add no information.
-                if (events.value.firstOrNull() != next.detail) events.value = (listOf(next.detail) + events.value).take(40)
+                if (!next.active) { sessionStarted.value = 0L; sessionTransports.value = "Not connected"; exitIp.value = "Not checked"; beforeCircuit.value = "Not checked"; probe.value = "No active routing session." }
+                if (lastDetail != next.detail) {
+                    val severity = if (next.phase in setOf(Phase.ERROR,Phase.BLOCKED)) "WARN" else "INFO"
+                    events.value = (listOf("${LocalTime.now().format(clockFormat)} [$severity] ${next.detail}") + events.value).take(100)
+                    lastDetail = next.detail
+                }
             }
         }
     }

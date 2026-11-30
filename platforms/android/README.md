@@ -65,8 +65,13 @@ No public release or stable protection claim is authorized by development CI alo
 
 ## Independent Android branch and signing continuity
 
-`develop/android` is the active independent Android branch. Existing Windows/Linux and historical Android branches are preserved. The CI workflow continues to build both ordinary debug variants and offers a separate persistent-signed GitHub development APK only on trusted `develop/android` pushes or manual runs. See [signing and migration](SIGNING.md). Production release and Play App Signing remain separate qualification gates.
+`develop/android` is the active independent Android branch. Existing Windows/Linux and historical Android branches are preserved. The previous persistent development signer has been retired. Production qualification uses the protected manual signing workflow described in SIGNING.md. See [signing and migration](SIGNING.md). Production release and Play App Signing remain separate qualification gates.
 
 ## Production signing revision
 
 The retired development signer is no longer used. Explicit -PandroidQualificationCandidate=true builds an unsigned non-debuggable GitHub qualification APK without setting QUALIFIED_RELEASE. The manual trusted-branch signing job verifies the permanent production certificate and encrypts the test bundle before artifact upload. See [SIGNING.md](SIGNING.md). Stable publication remains blocked by device and security acceptance.
+
+
+## RC2 source-only checkpoint
+
+Adaptive Material 3/Material You appearance, native navigation, profiles, portable settings, Quick Settings, custom DoH, circuit scheduling, network observation and bounded sequential bridge switching are staged for qualification. Candidate 1.0.0-rc.2 / build 10011; no APK or build was authorized for this source-only push. On develop/android automatic push builds are disabled; manual workflow dispatch remains available only when authorized. Fatal native engine restart, Android compilation and device/privacy qualification remain outstanding. See V1-FEATURE-BASELINE.md and DEVICE-ACCEPTANCE.md. No desktop changes or production release.

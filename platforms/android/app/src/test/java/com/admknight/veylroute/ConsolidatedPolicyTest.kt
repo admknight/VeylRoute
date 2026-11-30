@@ -25,7 +25,10 @@ class ConsolidatedPolicyTest {
         assertFalse(config.contains("UseBridges 0"))
         assertTrue(config.contains("ClientTransportPlugin webtunnel socks5 127.0.0.1:9002"))
         assertTrue(config.any { it.startsWith("Bridge snowflake ") })
-        assertThrows(IllegalArgumentException::class.java) { BridgePolicy.torLines(BridgePolicy.AUTO, lines, ports - "snowflake") }
+        val fallback = BridgePolicy.torLines(BridgePolicy.AUTO, lines, ports - "snowflake")
+        assertTrue(fallback.contains("UseBridges 1"))
+        assertFalse(fallback.any { it.startsWith("Bridge snowflake ") })
+        assertThrows(IllegalArgumentException::class.java) { BridgePolicy.torLines(BridgePolicy.AUTO, lines, emptyMap<String,Int>()) }
     }
     @Test fun randomExitAlwaysStaysInSelectedPool() {
         val pool = setOf("DE", "US")
