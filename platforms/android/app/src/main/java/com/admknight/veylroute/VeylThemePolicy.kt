@@ -55,3 +55,24 @@ internal object VeylThemePolicy {
         0xFFE3EDF4, 0xFF263544, 0xFF006B77
     )
 }
+
+/**
+ * Connection-state colours, fixed in both themes (never wallpaper-derived) so the state is
+ * recognisable at a glance. Each is paired with a text label; colour is never the only signal.
+ * Light values keep at least 4.5:1 contrast on the light background.
+ */
+internal object StateColors {
+    enum class State { UNPROTECTED, CONNECTING, CONNECTED, PROBLEM }
+    fun state(phase: Phase): State = when (phase) {
+        Phase.IDLE -> State.UNPROTECTED
+        Phase.STARTING, Phase.STOPPING -> State.CONNECTING
+        Phase.TEST_ROUTING -> State.CONNECTED
+        Phase.BLOCKED, Phase.ERROR -> State.PROBLEM
+    }
+    fun argb(state: State, dark: Boolean): Long = when (state) {
+        State.UNPROTECTED -> if (dark) 0xFFFF8A65 else 0xFFC2410C
+        State.CONNECTING -> if (dark) 0xFFF4BE4F else 0xFF8A5A00
+        State.CONNECTED -> if (dark) 0xFF4ADE94 else 0xFF166534
+        State.PROBLEM -> if (dark) 0xFFF87171 else 0xFFB91C1C
+    }
+}

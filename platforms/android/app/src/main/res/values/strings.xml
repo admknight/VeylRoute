@@ -1,1 +1,4 @@
-<resources><string name="app_name">VeylRoute Nexus</string></resources>
+<resources>
+    <string name="app_name">VeylRoute Nexus</string>
+    <string name="widget_description">Connection status with one-tap connect or disconnect</string>
+</resources>

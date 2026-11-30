@@ -13,8 +13,9 @@ class QuickConnectTile : TileService() {
     companion object {
         const val ACTION_CONNECT = "com.admknight.veylroute.TILE_CONNECT"
         const val ACTION_STOP = "com.admknight.veylroute.TILE_STOP"
-        fun refresh(context: Context) = runCatching {
-            TileService.requestListeningState(context, ComponentName(context, QuickConnectTile::class.java))
+        fun refresh(context: Context) {
+            runCatching { TileService.requestListeningState(context, ComponentName(context, QuickConnectTile::class.java)) }
+            ConnectWidget.refresh(context)
         }
     }
     override fun onStartListening() {
@@ -24,9 +25,9 @@ class QuickConnectTile : TileService() {
             state = if (phase == Phase.STOPPING) Tile.STATE_UNAVAILABLE else if (phase in setOf(Phase.STARTING, Phase.TEST_ROUTING, Phase.BLOCKED)) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
             label = "VeylRoute Nexus"
             subtitle = when (phase) {
-                Phase.STARTING -> "Connecting"; Phase.TEST_ROUTING -> if (BuildConfig.PUBLIC_DISTRIBUTION || BuildConfig.QUALIFIED_RELEASE) "Tor ready" else "Tor routing (test)"
-                Phase.BLOCKED -> "Blocked"; Phase.STOPPING -> "Stopping"
-                Phase.ERROR -> "Error"; Phase.IDLE -> "Disconnected"
+                Phase.STARTING -> "Connecting"; Phase.TEST_ROUTING -> if (BuildConfig.PUBLIC_DISTRIBUTION || BuildConfig.QUALIFIED_RELEASE) "Connected through Tor" else "Tor routing (test)"
+                Phase.BLOCKED -> "Interrupted"; Phase.STOPPING -> "Disconnecting"
+                Phase.ERROR -> "Not connected"; Phase.IDLE -> "Unprotected"
             }
             updateTile()
         }

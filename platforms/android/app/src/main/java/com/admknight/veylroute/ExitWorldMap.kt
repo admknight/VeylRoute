@@ -4,10 +4,13 @@ import android.content.Context
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -49,9 +52,9 @@ private fun loadWorldMap(context: Context): List<ExitMapPolygon> {
 }
 
 @Composable private fun MapLegend(color: Color, label: String) {
-    Row(horizontalArrangement=Arrangement.spacedBy(8.dp), modifier=Modifier.fillMaxWidth()) {
-        Box(Modifier.size(16.dp).background(color, MaterialTheme.shapes.extraSmall))
-        Text(label, modifier=Modifier.weight(1f), style=MaterialTheme.typography.bodySmall)
+    Row(horizontalArrangement=Arrangement.spacedBy(6.dp), verticalAlignment=Alignment.CenterVertically) {
+        Box(Modifier.size(12.dp).background(color, MaterialTheme.shapes.extraSmall))
+        Text(label, style=MaterialTheme.typography.bodySmall)
     }
 }
 
@@ -64,35 +67,41 @@ private fun loadWorldMap(context: Context): List<ExitMapPolygon> {
         value = withContext(Dispatchers.IO) { runCatching { loadWorldMap(context) }.getOrDefault(emptyList()) }
     }
     var focus by remember { mutableStateOf<String?>(null) }
-    var focusPoint by remember { mutableStateOf(ExitMapPoint(0f,0f)) }
     var viewport by remember { mutableStateOf(ExitMapViewport.centered()) }
+    val currentViewport by rememberUpdatedState(viewport)
     val scheme=MaterialTheme.colorScheme
     val land=scheme.surfaceContainerHighest
     val available=scheme.secondaryContainer
     val unavailable=scheme.surfaceContainerLow
-    val ocean=scheme.surface
+    val ocean=scheme.surfaceContainerLowest
     val selectedColor=scheme.primary
-    val border=scheme.outline
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-            Text("World map",style=MaterialTheme.typography.titleMedium)
-            Text("Configured exit-country selection, not the actual Tor circuit or device location.",style=MaterialTheme.typography.bodySmall)
-            val shapes=polygons
-            if (shapes == null) {
-                LinearProgressIndicator(Modifier.fillMaxWidth())
-                Text("Loading offline map…")
-            } else if (shapes.isEmpty()) {
-                Text("Offline map unavailable. Use the country list.",color=scheme.error)
-            } else {
-                Canvas(Modifier.fillMaxWidth().aspectRatio(2f).clipToBounds().background(ocean)
+    val border=scheme.outlineVariant
+    Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+        val shapes=polygons
+        if (shapes == null) {
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+        } else if (shapes.isEmpty()) {
+            Text("Offline map unavailable. Use the country list.",color=scheme.error)
+        } else {
+            Box(Modifier.fillMaxWidth().aspectRatio(2f).clip(MaterialTheme.shapes.large)) {
+                Canvas(Modifier.fillMaxSize().clipToBounds().background(ocean)
                     .testTag("exit_world_map")
-                    .semantics { contentDescription = "Offline world map. Tap a country to inspect it. The searchable list provides accessible country selection." }
-                    .pointerInput(shapes,viewport,countries) {
+                    .semantics { contentDescription = "Offline world map. Drag to move, pinch to zoom, tap a country to inspect it. The searchable list provides accessible country selection." }
+                    .pointerInput(shapes) {
+                        detectTransformGestures { centroid, pan, gestureZoom, _ ->
+                            if (size.width > 0 && size.height > 0) {
+                                var next = currentViewport
+                                if (gestureZoom != 1f) next = next.zoomed(gestureZoom, centroid.x/size.width, centroid.y/size.height)
+                                next = next.panned(pan.x/size.width, pan.y/size.height)
+                                viewport = next
+                            }
+                        }
+                    }
+                    .pointerInput(shapes,countries) {
                         detectTapGestures { tap ->
                             if (size.width > 0 && size.height > 0) {
-                                val point=viewport.unproject(tap.x/size.width,tap.y/size.height)
+                                val point=currentViewport.unproject(tap.x/size.width,tap.y/size.height)
                                 focus=ExitMapGeometry.hit(shapes,point,countries.keys)
-                                if(focus!=null) focusPoint=point
                             }
                         }
                     }) {
@@ -119,34 +128,33 @@ private fun loadWorldMap(context: Context): List<ExitMapPolygon> {
                         }
                         drawPath(path,color)
                         drawPath(path,if(polygon.iso==focus) selectedColor else border,
-                            style=Stroke(width=if(polygon.iso==focus) 2.dp.toPx() else 0.55.dp.toPx()))
+                            style=Stroke(width=if(polygon.iso==focus) 2.dp.toPx() else 0.5.dp.toPx()))
                     }
                 }
-                FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-                    TextButton(enabled=viewport.zoom<4,onClick={ viewport=ExitMapViewport.centered(if(focus!=null) focusPoint else viewport.center,viewport.zoom+1) }) { Text("Zoom in") }
-                    TextButton(enabled=viewport.zoom>1,onClick={ viewport=ExitMapViewport.centered(viewport.center,viewport.zoom-1) }) { Text("Zoom out") }
-                    TextButton(enabled=viewport.zoom!=1,onClick={ viewport=ExitMapViewport.centered() }) { Text("Reset map") }
+                Row(Modifier.align(Alignment.BottomEnd).padding(6.dp), horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                    FilledTonalIconButton(onClick={ viewport=viewport.zoomed(1.6f) }, enabled=viewport.zoom<ExitMapViewport.MAX_ZOOM, modifier=Modifier.size(40.dp)) { Text("+", style=MaterialTheme.typography.titleMedium) }
+                    FilledTonalIconButton(onClick={ viewport=viewport.zoomed(1/1.6f) }, enabled=viewport.zoom>ExitMapViewport.MIN_ZOOM, modifier=Modifier.size(40.dp)) { Text("\u2212", style=MaterialTheme.typography.titleMedium) }
+                    if (viewport.zoom > ExitMapViewport.MIN_ZOOM) FilledTonalIconButton(onClick={ viewport=ExitMapViewport.centered() }, modifier=Modifier.size(40.dp)) { Text("\u21BA", style=MaterialTheme.typography.titleMedium) }
                 }
-                MapLegend(selectedColor,"Selected for next connection")
-                if(freshCounts!=null) {
-                    MapLegend(available,"Exit relays listed in fresh snapshot")
-                    MapLegend(unavailable,"No listed exits in fresh snapshot")
-                } else MapLegend(land,"Exit availability unknown")
-                val code=focus
-                if(code==null) Text("Tap a country to inspect or select it.")
-                else {
-                    val name=countries[code] ?: code
-                    val count=freshCounts?.let { it[code] ?: 0 }
-                    Text("$name ($code)",modifier=Modifier.testTag("map_country"),style=MaterialTheme.typography.titleSmall)
-                    Text(if(count==null) "Availability unknown" else "$count listed exits",style=MaterialTheme.typography.bodySmall)
+            }
+            FlowRow(horizontalArrangement=Arrangement.spacedBy(14.dp), verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                MapLegend(selectedColor,"Selected")
+                if(freshCounts!=null) { MapLegend(available,"Has exits"); MapLegend(unavailable,"No exits listed") }
+            }
+            val code=focus
+            if(code!=null) {
+                val name=countries[code] ?: code
+                val count=freshCounts?.let { it[code] ?: 0 }
+                Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically, horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text("$name ($code)",modifier=Modifier.testTag("map_country"),style=MaterialTheme.typography.titleSmall)
+                        Text(if(count==null) "Exit availability not checked" else "$count listed exits",style=MaterialTheme.typography.bodySmall,color=scheme.onSurfaceVariant)
+                    }
                     Button(enabled=!active && (code in selected || count!=0),onClick={onSelection(code,code !in selected)},
-                        modifier=Modifier.fillMaxWidth().testTag("map_selection")) {
-                        Text(if(code in selected) "Remove $name" else "Select $name")
+                        modifier=Modifier.testTag("map_selection")) {
+                        Text(if(code in selected) "Remove" else "Select", maxLines=1)
                     }
                 }
-                if(active) Text("Disconnect to edit the selection.",style=MaterialTheme.typography.bodySmall)
-                Text("Made with Natural Earth · generalized de facto boundaries. Small territories remain available in the list. Relay counts do not guarantee connectivity.",
-                    style=MaterialTheme.typography.bodySmall,color=scheme.onSurfaceVariant)
             }
         }
     }

@@ -64,6 +64,28 @@ object ControlChecks {
         return ExitAvailability(result, published, System.currentTimeMillis())
     }
 
+    /** Connection Assist. Direct request only while disconnected, like other metadata checks. */
+    internal fun fetchBridges(context: Context, country: String?): BridgeAssist.Result {
+        check(!SessionState.status.value.active) { "Disconnect before fetching bridges." }
+        check(!context.getSharedPreferences(VeylVpnService.PREFS, Context.MODE_PRIVATE).getBoolean(VeylVpnService.SESSION_REQUESTED, false))
+        val c = URL(BridgeAssist.ENDPOINT).openConnection() as HttpsURLConnection
+        try {
+            c.connectTimeout = 15000; c.readTimeout = 20000
+            c.instanceFollowRedirects = false
+            c.requestMethod = "POST"; c.doOutput = true
+            c.setRequestProperty("Content-Type", "application/vnd.api+json")
+            c.setRequestProperty("User-Agent", "VeylRoute-Android")
+            c.outputStream.use { it.write(BridgeAssist.requestBody(country).toByteArray(Charsets.UTF_8)) }
+            check(c.responseCode == 200) { "Bridge service unavailable (" + c.responseCode + ")" }
+            val body = c.inputStream.bufferedReader(Charsets.UTF_8).use { reader ->
+                val buffer = CharArray(8192); val out = StringBuilder()
+                while (true) { val n = reader.read(buffer); if (n < 0) break; check(out.length + n <= 512 * 1024); out.append(buffer, 0, n) }
+                out.toString()
+            }
+            return BridgeAssist.parse(body)
+        } finally { c.disconnect() }
+    }
+
     data class Update(val summary: String, val url: String?, val asset: VerifiedUpdate.Asset? = null, val notes: String = "", val checked: Boolean = false)
     fun androidUpdate(context: Context): Update {
         val guard = { VerifiedUpdate.eligible(context) }

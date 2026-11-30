@@ -3,6 +3,8 @@ package com.admknight.veylroute
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -16,6 +18,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -35,15 +41,25 @@ internal enum class Page(val title: String, val tab: RootTab) {
 }
 
 @Composable internal fun VeylHeader(page: Page, onBack: (() -> Unit)?) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (onBack != null) TextButton(onClick = onBack, modifier = Modifier.testTag("page_back")) { Text("Back") }
-        else Image(painterResource(R.drawable.veylroute_mark), "VeylRoute Nexus logo", Modifier.size(40.dp))
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) {
-            Text(if (onBack != null) page.title else "VeylRoute Nexus", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            if (onBack == null) Text("Version ${BuildConfig.VERSION_NAME}", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
+    // Root pages carry their own large title; only Home shows the compact brand row.
+    if (onBack == null && page != Page.HOME) return
+    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (onBack != null) {
+            IconButton(onClick = onBack, modifier = Modifier.testTag("page_back").semantics { contentDescription = "Back" }) {
+                val color = LocalContentColor.current
+                Canvas(Modifier.size(22.dp)) {
+                    val u = size.minDimension / 24f
+                    drawLine(color, Offset(15*u,5*u), Offset(8*u,12*u), 2.2f*u, StrokeCap.Round)
+                    drawLine(color, Offset(8*u,12*u), Offset(15*u,19*u), 2.2f*u, StrokeCap.Round)
+                }
+            }
+            Text(page.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+        } else {
+            Spacer(Modifier.width(6.dp))
+            Image(painterResource(R.drawable.veylroute_mark), "VeylRoute Nexus logo", Modifier.size(32.dp))
+            Spacer(Modifier.width(10.dp))
+            Text("VeylRoute", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
         }
-
     }
 }
 
@@ -127,15 +143,62 @@ internal enum class Page(val title: String, val tab: RootTab) {
     }
 }
 
+/** A single tappable row, used inside [ListGroup] or on its own. */
 @Composable internal fun SettingsLink(title: String, detail: String, onClick: () -> Unit) {
-    OutlinedCard(onClick = onClick, modifier = Modifier.fillMaxWidth().testTag("link_$title"), shape = MaterialTheme.shapes.large) {
-        Row(Modifier.heightIn(min = 64.dp).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(title, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleMedium)
-                Text(detail, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-            }
-            Text("›", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
+    Surface(onClick = onClick, modifier = Modifier.fillMaxWidth().testTag("link_$title"), shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerLow) { ListRowContent(title, detail) }
+}
+
+@Composable internal fun ListRowContent(title: String, detail: String, leading: (@Composable () -> Unit)? = null) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (leading != null) { leading(); Spacer(Modifier.width(12.dp)) }
+        Column(Modifier.weight(1f)) {
+            Text(title, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyLarge)
+            if (detail.isNotEmpty()) Text(detail, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         }
+        Chevron()
+    }
+}
+
+@Composable internal fun Chevron() {
+    val color = MaterialTheme.colorScheme.onSurfaceVariant
+    Canvas(Modifier.size(18.dp)) {
+        val u = size.minDimension / 24f
+        drawLine(color, Offset(9*u,6*u), Offset(15*u,12*u), 2f*u, StrokeCap.Round)
+        drawLine(color, Offset(15*u,12*u), Offset(9*u,18*u), 2f*u, StrokeCap.Round)
+    }
+}
+
+/** A labelled group of rows on one rounded surface, separated by hairlines. */
+@Composable internal fun ListGroup(label: String?, rows: List<@Composable () -> Unit>) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (label != null) Text(label.uppercase(), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp, top = 6.dp))
+        Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+            Column {
+                rows.forEachIndexed { index, row ->
+                    if (index > 0) HorizontalDivider(Modifier.padding(start = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .5f))
+                    row()
+                }
+            }
+        }
+    }
+}
+
+/** A row inside [ListGroup]; keeps the link_ test tag used by navigation tests. */
+internal fun GroupLink(title: String, detail: String, onClick: () -> Unit): @Composable () -> Unit = {
+    Box(Modifier.fillMaxWidth().testTag("link_$title").clickable(role = Role.Button, onClick = onClick)) { ListRowContent(title, detail) }
+}
+
+internal fun GroupSwitch(title: String, detail: String, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit): @Composable () -> Unit = {
+    Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onChange)
+        .padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyLarge)
+            if (detail.isNotEmpty()) Text(detail, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        }
+        Spacer(Modifier.width(12.dp))
+        Switch(checked = checked, onCheckedChange = null, enabled = enabled)
     }
 }
 

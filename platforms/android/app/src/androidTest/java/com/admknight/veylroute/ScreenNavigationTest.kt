@@ -13,8 +13,15 @@ import org.junit.Test
 class ScreenNavigationTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
     @Test fun allRoutesOpenAndReturnToOrigin() {
-        val start = compose.onAllNodesWithText("Get started")
-        if (start.fetchSemanticsNodes().isNotEmpty()) start[0].performClick()
+        // First launch shows three onboarding screens; walk through all of them.
+        if (compose.onAllNodesWithTag("onboarding").fetchSemanticsNodes().isNotEmpty()) {
+            compose.onNodeWithText("Private by default").assertIsDisplayed()
+            compose.onNodeWithText("Next").performClick()
+            compose.onNodeWithText("What Tor can\u2019t do").assertIsDisplayed()
+            compose.onNodeWithText("Next").performClick()
+            compose.onNodeWithText("Open Android VPN settings").assertExists()
+            compose.onNodeWithText("Get started").performClick()
+        }
         compose.onNodeWithTag("home_power").assertIsDisplayed()
         fun tab(name: String) = compose.onNodeWithTag("nav_$name").performClick()
         fun link(name: String) = compose.onNodeWithTag("link_$name").performScrollTo().performClick()

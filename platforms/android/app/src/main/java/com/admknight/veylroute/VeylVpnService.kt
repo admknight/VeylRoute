@@ -147,6 +147,7 @@ class VeylVpnService : VpnService() {
                 packages.sorted().forEach { builder.addDisallowedApplication(it) }
             }
             tun = builder.establish() ?: error("VPN permission revoked")
+            SessionState.platformVpn(isAlwaysOn, isLockdownEnabled)
             prefs.edit().putBoolean(SESSION_REQUESTED, true).commit()
             startedAt = android.os.SystemClock.elapsedRealtime()
             SessionState.captureStarted()
@@ -345,6 +346,7 @@ class VeylVpnService : VpnService() {
                 if (android.os.SystemClock.elapsedRealtime() >= controlDeadline) throw EngineFault("Tor control did not become available")
             } else controlDeadline = android.os.SystemClock.elapsedRealtime() + 30_000L
             val progress = Regex("PROGRESS=([0-9]{1,3})").find(bootstrap ?: "")?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(0, 100) ?: 0
+            SessionState.bootstrap(BootstrapTimeline.step(bootstrap))
             if (startupFailure != null || stopping.get() || control.faulted) { stopForwarding(); return }
             val ready = RoutingPolicy.torReady(bootstrap, circuit, port)
             val attempts = automaticAttempts

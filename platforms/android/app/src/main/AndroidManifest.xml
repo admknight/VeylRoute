@@ -23,6 +23,10 @@
             <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
             <meta-data android:name="android.service.quicksettings.ACTIVE_TILE" android:value="true" />
         </service>
+        <receiver android:name=".ConnectWidget" android:exported="false" android:label="@string/app_name">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_connect_info" />
+        </receiver>
         <service android:name=".NativeEngineHost" android:exported="false" android:process=":native_engine" />
         <service android:name="org.torproject.jni.TorService" android:exported="false" android:process=":native_engine" />
         <service android:name=".VeylVpnService" android:exported="true"
