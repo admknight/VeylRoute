@@ -46,3 +46,11 @@ CI is source/compile/unit/packaging evidence only. Device screenshots of connect
 - Verify no private bridge lines or credentials are emitted by recovery diagnostics, that runtime config files are removed after confirmed retirement, and that retained Tor data remains readable across controlled process restarts.
 
 These are target-device acceptance cases, not tests already executed.
+
+
+## RC3 experience acceptance
+
+- Check adaptive connection animation, system reduced motion, optional haptic feedback, original color icon and Android 13+ themed launcher icon.
+- Verify sampled tunnel bytes during traffic, recovery, counter resets and disconnect, without collecting off-tunnel traffic.
+- Verify privacy tips, seven consecutive taps on About version card, pause reset, offline Nexus interaction and closing without changing VPN state.
+- Run ExperiencePolicyTest and existing native recovery, ABI and manifest checks. These are acceptance requirements, not executed device tests.

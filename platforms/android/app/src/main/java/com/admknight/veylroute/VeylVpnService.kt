@@ -83,6 +83,8 @@ class VeylVpnService : VpnService() {
     private var automaticAttempts: AutomaticBridgeAttempts? = null
     private var startedAt = 0L
     private var lastCircuit = 0L
+    private val trafficCounter = SessionTrafficCounter()
+    private var lastTrafficSample = 0L
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val actionUri = intent?.data
@@ -418,9 +420,20 @@ class VeylVpnService : VpnService() {
                 forwarding = true
                 lastPort = port
                 autoProbePending = true
+                trafficCounter.beginTunnel()
+                lastTrafficSample = 0L
             }
             everForwarded = true
             publish(Phase.TEST_ROUTING, "Tor circuit and tunnel worker reported ready. Traffic and leak tests are unverified.", 100)
+            val sampleNow = android.os.SystemClock.elapsedRealtime()
+            if (sampleNow - lastTrafficSample >= 5_000L) {
+                lastTrafficSample = sampleNow
+                // Presentation only; the normal health check handles IPC/native failures.
+                runCatching { control.tunnelStats() }.getOrNull()?.let { raw ->
+                    if (forwarding && !stopping.get() && engine === control && !control.faulted)
+                        trafficCounter.sample(raw)?.let { SessionState.trafficSample(it) }
+                }
+            }
             if (nextRotation == null) nextRotation = RotationPolicy.next(android.os.SystemClock.elapsedRealtime(), rotationMinutes)
             if (afterCircuitPending && !probeBusy.get()) {
                 afterCircuitPending = false
@@ -509,6 +522,7 @@ class VeylVpnService : VpnService() {
     }
 
     private fun clearLocalForwarding() = synchronized(nativeLock) {
+        trafficCounter.endTunnel()
         if (forwarding || tunnelMayRun) {
             forwardingGeneration++
             SessionState.invalidateExit()

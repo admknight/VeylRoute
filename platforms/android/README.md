@@ -89,3 +89,8 @@ Verification: source-level candidate only. The pure recovery supervisor was exer
 ## Owner-authorized compilation checkpoint
 
 The `develop/android` workflow accepts push-triggered compilation only for commits explicitly marked `[android build]`. Ordinary Android pushes skip the build job. This owner-authorized compilation checks both debug variants and the non-debuggable unsigned candidate, including the packaged private native-engine process, service export/permission boundaries and notification permission. No public release, production signing, or device qualification is authorized by a push build. The recovery implementation is source-complete for this checkpoint; runtime fault injection and packet containment still need qualification.
+
+
+## RC3 native user experience enhancements
+
+Owner-approved additions: adaptive connection/recovery ring respecting system animation settings, optional standard in-app touch feedback, adaptive launcher icon retaining the original color mark and using the existing power symbol as Android 13+ monochrome artwork, local sampled tunnel upload/download counts, offline setup-guide privacy tips, and offline VeylRoute Nexus artwork unlocked with seven timely taps on About's version card. Nexus displays fictional nodes and Adam Knight credits, without reading or changing the connection. Counters remain in memory for one session and may undercount bytes lost between samples or restarts. No extra permissions, dependencies, network calls or production-signing changes. Candidate 1.0.0-rc.3 (10013), debug build 10012; stable reserved at 10014 or higher. Device behavior remains unqualified.

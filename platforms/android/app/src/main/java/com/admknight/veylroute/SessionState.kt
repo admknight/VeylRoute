@@ -21,6 +21,8 @@ object SessionState {
     val sessionTransports = mutableStateOf("Not selected")
     val sessionStarted = mutableStateOf(0L)
     val network = mutableStateOf("Network state not checked")
+    internal val traffic = mutableStateOf<SessionTraffic?>(null)
+    internal fun trafficSample(value: SessionTraffic) { handler.post { if (status.value.active) traffic.value = value } }
     private val handler = Handler(Looper.getMainLooper())
     private var lastDetail: String? = null
     private val clockFormat = DateTimeFormatter.ofPattern("HH:mm:ss")
@@ -28,7 +30,7 @@ object SessionState {
         exitIp.value = "Not checked"; beforeCircuit.value = "Not checked"; probe.value = "Not checked"
         sessionExits.value = countries.sorted().joinToString(", ").ifBlank { "Automatic" }
         sessionTransports.value = "Preparing connection method"; network.value = "Checking underlying network"
-        sessionStarted.value = 0L; lastDetail = null
+        sessionStarted.value = 0L; traffic.value = null; lastDetail = null
     } }
     fun captureStarted() { handler.post { sessionStarted.value = SystemClock.elapsedRealtime() } }
     fun transports(text: String) { handler.post { sessionTransports.value = text } }
@@ -49,7 +51,7 @@ object SessionState {
         handler.post {
             if (status.value != next) {
                 status.value = next
-                if (!next.active) { sessionStarted.value = 0L; sessionTransports.value = "Not connected"; exitIp.value = "Not checked"; beforeCircuit.value = "Not checked"; probe.value = "No active routing session." }
+                if (!next.active) { traffic.value = null; sessionStarted.value = 0L; sessionTransports.value = "Not connected"; exitIp.value = "Not checked"; beforeCircuit.value = "Not checked"; probe.value = "No active routing session." }
                 if (lastDetail != next.detail) {
                     val severity = if (next.phase in setOf(Phase.ERROR,Phase.BLOCKED)) "WARN" else "INFO"
                     events.value = (listOf("${LocalTime.now().format(clockFormat)} [$severity] ${next.detail}") + events.value).take(100)

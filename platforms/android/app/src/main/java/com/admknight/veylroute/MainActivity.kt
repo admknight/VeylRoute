@@ -74,6 +74,11 @@ class MainActivity : ComponentActivity() {
     private fun command(action: String) {
         val intent = Intent(this, VeylVpnService::class.java).setAction(action)
         if (action == VeylVpnService.START) startForegroundService(intent) else startService(intent)
+        if (action in setOf(VeylVpnService.START, VeylVpnService.STOP, VeylVpnService.NEW_CIRCUIT) &&
+            prefs.getBoolean(HAPTICS_PREF, true)) {
+            // Standard view feedback respects system touch-feedback settings; no vibrator permission.
+            window.decorView.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
+        }
     }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -349,6 +354,7 @@ class MainActivity : ComponentActivity() {
                         }
                         Page.SETTINGS -> {
                             var advanced by rememberSaveable { mutableStateOf(false) }
+                            var haptics by remember { mutableStateOf(prefs.getBoolean(HAPTICS_PREF, true)) }
                             SettingsLink("Appearance", appearance.title + if (VeylThemePolicy.useWallpaper(android.os.Build.VERSION.SDK_INT, wallpaperColors)) " · Wallpaper colors" else " · VeylRoute colors") { page = Page.APPEARANCE }
                             SettingsLink("Connection methods", BridgePolicy.label(bridgeMode)) { page = Page.BRIDGES }
                             SettingsLink("Connection profiles", "Save, restore and export settings") { page = Page.PROFILES }
@@ -366,6 +372,13 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                             Text("Optional. Only while Tor forwarding reports ready; existing streams are not closed and a new IP is not guaranteed.", color = mutedColor)
+                            }
+                            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("Haptic feedback", style = MaterialTheme.typography.titleMedium)
+                                    Text("Subtle system touch feedback for connection actions.", color = mutedColor, style = MaterialTheme.typography.bodySmall)
+                                }
+                                Switch(checked = haptics, onCheckedChange = { haptics = it; prefs.edit().putBoolean(HAPTICS_PREF, it).apply() })
                             }
                             SettingsLink("Connection notification", "Manage the ongoing connection status and quick actions") {
                                 runCatching { startActivity(Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName)) }
@@ -458,11 +471,24 @@ class MainActivity : ComponentActivity() {
                             InfoCard("3 · Exit selection", "Automatic, fixed country, pool or one randomly selected country. No country selection guarantees access.")
                             InfoCard("4 · If connection fails", "Open Settings, then Connection methods. You can request private bridges or choose a different method. Diagnostics explains the connection stage and lets you copy a log. Never share private bridge lines.")
                             InfoCard("5 · Stop and recover", "Stop or Cancel explicitly if blocked. Ordinary connectivity may resume; no privacy promise after stopping. Copy diagnostics without sharing private bridge lines.")
+                            Spacer(Modifier.height(8.dp))
+                            PrivacyTips()
+                            Spacer(Modifier.height(8.dp))
                             Button(onClick = { page = Page.HOME }, modifier = Modifier.fillMaxWidth()) { Text("Go to Home") }
                             OutlinedButton(onClick = { page = Page.BRIDGES }, modifier = Modifier.fillMaxWidth()) { Text("Connection methods") }
                         }
                         Page.ABOUT -> {
-                            InfoCard("VeylRoute for Android", "Version ${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE}) | Adam Knight (@admknight)")
+                            val unlock = remember { NexusUnlock() }
+                            var nexus by remember { mutableStateOf(false) }
+                            OutlinedCard(onClick = { if (unlock.tap(android.os.SystemClock.elapsedRealtime())) nexus = true },
+                                modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large) {
+                                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text("VeylRoute for Android", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+                                    Text("Version ${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})")
+                                    Text("Adam Knight (@admknight)")
+                                }
+                            }
+                            if (nexus) NexusDialog { nexus = false }
                             Spacer(Modifier.height(12.dp))
                             InfoCard("Licensing", "VeylRoute: MIT. Tor Android: BSD-3-Clause. HevSocks5Tunnel and IPtProxy: MIT. Public Snowflake configuration: Orbot BSD-3-Clause. Complete native and data notices remain release gates.")
                             OutlinedButton(onClick = { page = Page.UPDATES }, modifier = Modifier.fillMaxWidth()) { Text("Versions & updates") }

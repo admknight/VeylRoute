@@ -44,15 +44,19 @@ import java.util.Locale
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(title, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.headlineSmall, textAlign=TextAlign.Center)
         Text(if (status.active) String.format(Locale.ROOT,"%02d:%02d:%02d",elapsed/3600,(elapsed/60)%60,elapsed%60) else if (canConnect) "Tap Connect to get started" else "Check your settings",color=MaterialTheme.colorScheme.onSurfaceVariant)
+        val recovering = status.phase == Phase.BLOCKED &&
+            (status.detail.contains("Retiring old engine") || status.detail.startsWith("Engine stopped. Preparing safe reconnection"))
+        ConnectionPowerRing(status.phase, recovering, powerSize) {
         Button(onClick = if (status.active) stop else connect,
             enabled = if (status.active) status.phase != Phase.STOPPING else canConnect,
-            modifier = Modifier.size(powerSize).semantics { contentDescription = control }, shape = CircleShape, contentPadding=PaddingValues(0.dp)) {
+            modifier = Modifier.size(powerSize - 12.dp).semantics { contentDescription = control }, shape = CircleShape, contentPadding=PaddingValues(0.dp)) {
             val color = LocalContentColor.current
             Canvas(Modifier.size(powerSize * .44f)) {
                 val w = size.minDimension
                 drawArc(color,startAngle=-55f,sweepAngle=290f,useCenter=false,topLeft=Offset(w*.14f,w*.14f),size=Size(w*.72f,w*.72f),style=Stroke(w*.065f,cap=StrokeCap.Round))
                 drawLine(color,Offset(w*.5f,w*.04f),Offset(w*.5f,w*.5f),w*.065f,StrokeCap.Round)
             }
+        }
         }
         Text(control, fontWeight=FontWeight.SemiBold,style=MaterialTheme.typography.titleMedium)
         Text(when (status.phase) {
@@ -83,6 +87,8 @@ import java.util.Locale
         }
     }
     Spacer(Modifier.height(12.dp))
+    SessionTrafficCard(status.active, SessionState.traffic.value)
+    if (status.active) Spacer(Modifier.height(12.dp))
     SettingsLink("Privacy and diagnostics", "DNS / IPv6 containment and recovery require independent qualification.") { navigate(Page.HEALTH) }
     }
     if (split) {

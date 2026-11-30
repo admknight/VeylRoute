@@ -159,6 +159,14 @@ class NativeEngineHost : Service() {
             null
         }
         EngineProtocol.TUNNEL_RUNNING -> (tunnelFd != null && TProxyService.TProxyIsRunning()).toString()
+        EngineProtocol.TUNNEL_STATS -> {
+            // Pinned upstream JNI layout: tx_packets, rx_packets, tx_bytes, rx_bytes.
+            // Optional presentation data; unsupported stats must not fail the engine.
+            if (tunnelFd == null || !TProxyService.TProxyIsRunning()) null
+            else runCatching { TProxyService.TProxyGetStats() }.getOrNull()
+                ?.takeIf { it.size == 4 && it[2] >= 0 && it[3] >= 0 }
+                ?.let { it[2].toString() + "," + it[3].toString() }
+        }
         else -> error("Invalid engine command")
     }
     private fun writeAtomic(file: File, text: String) {

@@ -30,6 +30,7 @@ internal object EngineProtocol {
     const val TUNNEL_RUNNING = 8
     const val TERMINATE = 9
     const val REPLY = 10
+    const val TUNNEL_STATS = 11
 }
 internal class EngineFault(message: String) : IOException(message)
 
@@ -138,6 +139,13 @@ internal class NativeEngineClient(private val context: Context, private val onFa
     }
     fun stopTunnel() { call(EngineProtocol.STOP_TUNNEL) }
     fun tunnelRunning(): Boolean = call(EngineProtocol.TUNNEL_RUNNING) == "true"
+    fun tunnelStats(): SessionTraffic? {
+        val fields = call(EngineProtocol.TUNNEL_STATS, timeoutSeconds = 2L)?.split(',') ?: return null
+        if (fields.size != 2) return null
+        val sent = fields[0].toLongOrNull() ?: return null
+        val received = fields[1].toLongOrNull() ?: return null
+        return if (sent >= 0 && received >= 0) SessionTraffic(sent, received) else null
+    }
     /** No new commands after retirement; keep the old Binder reference until its death is proven. */
     fun retire() {
         synchronized(lock) {
