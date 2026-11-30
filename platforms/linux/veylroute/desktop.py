@@ -6,7 +6,6 @@ handles only the portable source edition and never overwrites other launchers.
 from __future__ import annotations
 
 import os
-import re
 from pathlib import Path
 
 DESKTOP_ID = 'veylroute-portable.desktop'

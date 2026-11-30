@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
 """Package-safe entry point for both Debian installation and portable source tree."""
-import os
 import sys
 from pathlib import Path
 

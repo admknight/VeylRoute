@@ -94,8 +94,13 @@ def build_nft_plan(tor_uid: int) -> str:
     sockets) fails closed, except local loopback and Tor's dedicated UID.
     No existing nft tables, routes or system resolver files are altered.
 
+    Forwarded traffic (containers, VMs, shared hotspot clients) does not pass the
+    OUTPUT hook, so a FORWARD guard drops forwarded packets bound for public
+    addresses. Private/link-local destinations stay reachable for local bridges.
+
     Caveats: only broadcast DHCPv4 is exempt; unicast renewal may be
     disrupted. Local Unix socket relay apps are outside an OUTPUT filter.
+    Containers and VMs have no Internet access while a session is active.
     """
     if isinstance(tor_uid, bool) or not isinstance(tor_uid, int) or tor_uid < 1:
         raise ValueError("Dedicated unprivileged Tor UID required")
@@ -116,6 +121,12 @@ table inet {GUARD_TABLE} {{
         meta skuid {tor_uid} accept
         ip daddr 255.255.255.255 udp dport 67 accept
         meta l4proto {{ tcp, udp }} counter drop
+        counter drop
+    }}
+    chain forward {{
+        type filter hook forward priority filter; policy accept;
+        ip daddr {{ 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16 }} accept
+        ip6 daddr {{ fc00::/7, fe80::/10 }} accept
         counter drop
     }}
 }}

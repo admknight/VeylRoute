@@ -30,6 +30,12 @@ class ModelTests(unittest.TestCase):
         self.assertNotIn("accept all", rules)
         self.assertEqual(rules.count("type nat hook output"), 1)
         self.assertEqual(rules.count("type filter hook output"), 1)
+        # Containers/VMs/hotspot clients use FORWARD, not OUTPUT: public egress must drop.
+        self.assertEqual(rules.count("type filter hook forward"), 1)
+        forward = rules[rules.index("chain forward"):]
+        self.assertIn("192.168.0.0/16", forward)
+        self.assertIn("fc00::/7", forward)
+        self.assertRegex(forward, r"fe80::/10 \}\s+accept\s+counter drop\s+\}")
 
     def test_nft_root_uid_rejected(self):
         for uid in (0, -1, True, "0"):
