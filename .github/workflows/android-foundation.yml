@@ -78,7 +78,8 @@ jobs:
       - name: Build non-debuggable unsigned qualification candidate
         if: github.repository == 'admknight/VeylRoute' && github.ref == 'refs/heads/develop/android' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         working-directory: platforms/android
-        run: gradle --no-daemon -PandroidQualificationCandidate=true :app:testGithubReleaseUnitTest :app:assembleGithubRelease
+        # AGP 9 defaults host unit tests to the tested (debug) build type only.
+        run: gradle --no-daemon -Pandroid.onlyEnableUnitTestForTheTestedBuildType=false -PandroidQualificationCandidate=true :app:testGithubReleaseUnitTest :app:assembleGithubRelease
       - name: Verify qualification candidate package and manifest
         if: github.repository == 'admknight/VeylRoute' && github.ref == 'refs/heads/develop/android' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         shell: bash
