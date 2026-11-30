@@ -1,14 +1,14 @@
-# VeylRoute Nexus — Android 1.0.0
+# VeylRoute Nexus — Android
 
-**Public release (November 30, 2026)** · Android 10+ · ARM64, ARMv7, x86-64 · build 10018.
+**Current public release:** see [Android releases](https://github.com/admknight/VeylRouteNexus/releases?q=android-v&expanded=true) · Android 10+ · ARM64, ARMv7, x86-64 and universal APKs, same permanent signer.
 
-[![Download Android APK](https://img.shields.io/badge/download-Android%20APK%201.0.0-3DDC84.svg)](https://github.com/admknight/VeylRoute/releases/download/android-v1.0.0/VeylRoute-Nexus-Android-1.0.0.apk)
-[![Release workflow](https://img.shields.io/badge/release%20CI-passed-3DDC84.svg)](https://github.com/admknight/VeylRoute/actions/runs/46353801623)
+[![Android releases](https://img.shields.io/badge/download-Android%20APKs-3DDC84.svg)](https://github.com/admknight/VeylRouteNexus/releases?q=android-v&expanded=true)
+[![Android builds](https://github.com/admknight/VeylRouteNexus/actions/workflows/android-foundation.yml/badge.svg?branch=develop%2Fandroid)](https://github.com/admknight/VeylRouteNexus/actions/workflows/android-foundation.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-43A7FF.svg)](../../LICENSE)
 
 ## Downloads
 
-[Signed APK](https://github.com/admknight/VeylRoute/releases/download/android-v1.0.0/VeylRoute-Nexus-Android-1.0.0.apk) · [Release notes](https://github.com/admknight/VeylRoute/releases/tag/android-v1.0.0) · [SHA-256 checksum](https://github.com/admknight/VeylRoute/releases/download/android-v1.0.0/SHA256SUMS-Android.txt) · [Signing identity](https://github.com/admknight/VeylRoute/releases/download/android-v1.0.0/ANDROID-IDENTITY.json) · [Exact release source](https://github.com/admknight/VeylRoute/tree/android-v1.0.0/platforms/android).
+[Signed APK](https://github.com/admknight/VeylRouteNexus/releases/download/android-v1.0.0/VeylRoute-Nexus-Android-1.0.0.apk) · [Release notes](https://github.com/admknight/VeylRouteNexus/releases/tag/android-v1.0.0) · [SHA-256 checksum](https://github.com/admknight/VeylRouteNexus/releases/download/android-v1.0.0/SHA256SUMS-Android.txt) · [Signing identity](https://github.com/admknight/VeylRouteNexus/releases/download/android-v1.0.0/ANDROID-IDENTITY.json) · [Exact release source](https://github.com/admknight/VeylRouteNexus/tree/android-v1.0.0/platforms/android).
 
 | Item | Value |
 | --- | --- |
@@ -20,14 +20,14 @@
 | SHA-256 | `b17f08e70aef8985c1619e351532fc97114714ed99e0cc0f24bfaaff04d9599a` |
 | Production certificate SHA-256 | `163d97dfcad8290710547d8e854c0fec4e976d0c6a538212a03f88720956e424` |
 
-The [release workflow](https://github.com/admknight/VeylRoute/actions/runs/46353801623) successfully compiled both debug variants, ran unit tests, built the non-debuggable public package, verified bundled native libraries and manifest, signed with the permanent production key, independently verified the APK certificate and published all three assets. The release is public, not a prerelease. Google Play distribution is separate and has not been published.
+The [release workflow](https://github.com/admknight/VeylRouteNexus/actions/runs/46353801623) successfully compiled both debug variants, ran unit tests, built the non-debuggable public package, verified bundled native libraries and manifest, signed with the permanent production key, independently verified the APK certificate and published all three assets. The release is public, not a prerelease. Google Play distribution is separate and has not been published.
 
 > [!IMPORTANT]
 > Public availability and successful CI do not establish privacy or anonymity. Device connectivity, DNS/IPv6 containment, restricted-network reachability, recovery, signed-upgrade behavior and complete transitive/native notice verification remain outstanding. Do not rely on this app for sensitive activity. Tor does not carry arbitrary UDP, excluded apps and engine transport use normal connectivity, and a normal browser is not equivalent to Tor Browser.
 
 ## Features
 
-The app implements the native Kotlin/Compose Material 3 interface and original VeylRoute identity, Tor Android 0.4.9.17.1, HevSocks5Tunnel 2.19.3 and IPtProxy 5.9.0. The implementation includes:
+The app implements the native Kotlin/Compose Material 3 interface and original VeylRoute identity, Tor Android 0.4.9.17.1, HevSocks5Tunnel 2.20.0 and IPtProxy 5.9.0 (all three pinned by SHA-256). The implementation includes:
 
 - Home, Locations, Privacy and Settings navigation; light, dark and Material You appearance, About, Quick Settings tile and session notification.
 - System-wide or selected-app routing; explicit app bypass; fixed, pooled or random selected-country exits.
@@ -48,7 +48,7 @@ These are implemented features, not independent runtime qualification claims. Se
 
 ## Build and automated releases
 
-The active Android source is on [develop/android](https://github.com/admknight/VeylRoute/tree/develop/android). Build with JDK 17, SDK 37.2 and Gradle 9.6.1.
+The active Android source is on [develop/android](https://github.com/admknight/VeylRouteNexus/tree/develop/android). Build with JDK 17, SDK 37.2 and Gradle 9.6.1.
 
 ```sh
 python3 platforms/android/tools/fetch_engines.py

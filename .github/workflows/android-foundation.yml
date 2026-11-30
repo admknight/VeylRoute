@@ -26,7 +26,7 @@ jobs:
       code: ${{ steps.version.outputs.code }}
       public: ${{ steps.version.outputs.public }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Read Android version and release authorization
         id: version
         env:
@@ -41,7 +41,7 @@ jobs:
           if [[ "$PUBLIC_REQUESTED" == true ]]; then code="$public_code"; fi
           printf 'version=%s\ncode=%s\npublic=%s\n' "$version" "$code" "$PUBLIC_REQUESTED" >> "$GITHUB_OUTPUT"
           printf 'ANDROID_VERSION=%s\nANDROID_BUILD_CODE=%s\nANDROID_PUBLIC=%s\n' "$version" "$code" "$PUBLIC_REQUESTED" >> "$GITHUB_ENV"
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with:
           distribution: temurin
           java-version: '17'
@@ -58,7 +58,7 @@ jobs:
             "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" 'platforms;android-37.2'
           fi
           test -s "$ANDROID_HOME/platforms/android-37.2/android.jar"
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
         with:
           gradle-version: '9.6.1'
       - name: Verify pinned native engine dependencies
@@ -87,7 +87,7 @@ jobs:
           done
           grep -F 'variant.enable = false' platforms/android/app/build.gradle
           sha256sum VeylRoute-Nexus-Android-${ANDROID_VERSION}-*-debug.apk > SHA256SUMS-Android-dev.txt
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: VeylRoute-Nexus-Android-${{ env.ANDROID_VERSION }}-development-only
           path: |
@@ -209,7 +209,7 @@ jobs:
           PY
           done
           (cd unsigned-candidate && sha256sum *.apk > SHA256SUMS.txt)
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: github.repository_id == '1463968322' && github.ref == 'refs/heads/develop/android' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         with:
           name: VeylRoute-Android-unsigned-qualification
@@ -224,8 +224,8 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with:
           distribution: temurin
           java-version: '17'
@@ -242,7 +242,7 @@ jobs:
             "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" 'platforms;android-37.2'
           fi
           test -s "$ANDROID_HOME/platforms/android-37.2/android.jar"
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
         with:
           gradle-version: '9.6.1'
       - name: Verify pinned native engine dependencies
@@ -253,7 +253,7 @@ jobs:
       - name: Render Android screens and run overlap/navigation regression tests
         shell: bash
         run: bash platforms/android/tools/test_ui.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: VeylRoute-Android-UI-evidence
@@ -285,11 +285,11 @@ jobs:
         run: |
           set -euo pipefail
           [[ -n "$KEYSTORE_B64" && -n "$STORE_PASSWORD" ]] || { echo "::error::Owner production-signing environment is not fully provisioned."; exit 1; }
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with:
           distribution: temurin
           java-version: '17'
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: VeylRoute-Android-unsigned-qualification
           path: unsigned-input
@@ -405,14 +405,14 @@ jobs:
             test -s encrypted-output/VeylRoute-Android-qualification.tar.gpg
             echo "Production signature verified; non-debuggable candidate encrypted. No public release created. Device qualification remains required." >> "$GITHUB_STEP_SUMMARY"
           fi
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: env.ANDROID_PUBLIC != 'true'
         with:
           name: VeylRoute-Android-encrypted-qualification
           path: encrypted-output/VeylRoute-Android-qualification.tar.gpg
           if-no-files-found: error
           retention-days: 7
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: env.ANDROID_PUBLIC == 'true'
         with:
           name: VeylRoute-Android-public-signed
@@ -433,11 +433,11 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with:
           distribution: temurin
           java-version: '17'
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: VeylRoute-Android-public-signed
           path: public-input
@@ -522,6 +522,7 @@ jobs:
             echo "::error::Release tag already exists; do not overwrite."; exit 1
           fi
           case "$ANDROID_VERSION" in
+            1.0.3) release_changes='Faster, more reliable DNS in DNS-over-HTTPS and exact-host modes: lookups no longer exhaust a small connection pool (up to 32 concurrent DNS lookups and 128 TCP streams, with idle lookups released after a few seconds), and successful answers are cached in memory for their record lifetime (at most 5 minutes). After switching networks (Wi-Fi/mobile), Tor now drops connections tied to the lost network and reconnects instead of stalling. App updates find the repository by its permanent GitHub ID. The pluggable-transport library is now pinned by SHA-256 like the Tor and tunnel engines, and CI actions are pinned to exact commits. Arbitrary UDP/QUIC remains unsupported by Tor; nothing is sent outside Tor except your explicit exceptions.' ;;
             1.0.2) release_changes='Interactive offline world map with country selection, zoom and relay-availability indicators. Updated HevSocks5Tunnel to 2.20.0; separated DNS UDP and TCP admission limits and expire unused UDP associations. Improved Tor exit verification and readiness reporting. Redesigned the Android updater with disconnected checks, release notes, architecture selection, download progress, verified cache reuse and one-action download/install. Existing signing and package verification remain mandatory. Arbitrary UDP/QUIC remains unsupported by Tor; browser TCP fallback and physical-device recovery are not independently qualified.' ;;
             1.0.1) release_changes='Corrected compact Home layout overlap and scrolling, improved navigation, cards, selection controls and dialogs, compressed native libraries and enabled guarded code/resource shrinking.' ;;
             *) release_changes='See the source commit and Android project documentation for changes.' ;;

@@ -108,9 +108,8 @@ dependencies {
     implementation 'androidx.compose.foundation:foundation'
     implementation 'androidx.activity:activity-compose:1.13.0'
     implementation 'androidx.localbroadcastmanager:localbroadcastmanager:1.1.0'
-    // Source-vetted pinned coordinate; independent artifact digest/signature review remains a release gate.
-    implementation 'com.netzarchitekten:IPtProxy:5.9.0'
-    implementation files('libs/tor-android-0.4.9.17.1.aar', 'libs/hev-socks5-tunnel-2.20.0.aar')
+    // All native engines are local files verified by SHA-256 in tools/fetch_engines.py before the build.
+    implementation files('libs/tor-android-0.4.9.17.1.aar', 'libs/hev-socks5-tunnel-2.20.0.aar', 'libs/IPtProxy-5.9.0.aar')
     testImplementation 'junit:junit:4.13.2'
     androidTestImplementation platform('androidx.compose:compose-bom:2026.09.00')
     androidTestImplementation 'androidx.compose.ui:ui-test-junit4'

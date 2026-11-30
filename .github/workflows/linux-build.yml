@@ -21,7 +21,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Python and shell syntax
         shell: bash
         run: |
@@ -72,7 +72,7 @@ jobs:
           test "$(find . -name '*.deb' | wc -l)" = 1
           rm -f debian-contents.txt portable-contents.txt
       - name: Upload experimental Linux packages
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: VeylRoute-Linux-0.2.0-Experimental-unsigned
           path: linux-artifacts/*
