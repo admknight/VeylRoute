@@ -65,11 +65,11 @@ No public release or stable protection claim is authorized by development CI alo
 
 ## Independent Android branch and signing continuity
 
-`develop/android` is the active independent Android branch. Existing Windows/Linux and historical Android branches are preserved. The previous persistent development signer has been retired. Production qualification uses the protected manual signing workflow described in SIGNING.md. See [signing and migration](SIGNING.md). Production release and Play App Signing remain separate qualification gates.
+`develop/android` is the active independent Android branch. Existing Windows/Linux and historical Android branches are preserved. The previous persistent development signer has been retired. Production qualification uses the protected automatic qualification signing workflow described in SIGNING.md. See [signing and migration](SIGNING.md). Production release and Play App Signing remain separate qualification gates.
 
 ## Production signing revision
 
-The retired development signer is no longer used. Explicit -PandroidQualificationCandidate=true builds an unsigned non-debuggable GitHub qualification APK without setting QUALIFIED_RELEASE. The manual trusted-branch signing job verifies the permanent production certificate and encrypts the test bundle before artifact upload. See [SIGNING.md](SIGNING.md). Stable publication remains blocked by device and security acceptance.
+The retired development signer is no longer used. Explicit -PandroidQualificationCandidate=true builds an unsigned non-debuggable GitHub qualification APK without setting QUALIFIED_RELEASE. The automatic trusted-branch signing job verifies the permanent production certificate and encrypts the test bundle before artifact upload. See [SIGNING.md](SIGNING.md). Stable publication remains blocked by device and security acceptance.
 
 
 ## RC2 source-only checkpoint
@@ -103,4 +103,4 @@ Use conventional major.minor.patch versions, beginning with 1.0.0, in the Androi
 
 ## Nexus release integration (current policy)
 
-Android display branding is VeylRoute Nexus; package, logo, public identity and routing architecture are unchanged. All builds report 1.0.0. Debug 10016, non-debuggable qualification 10017, stable reserved 10018 or higher. Stable tag: `android-v1.0.0`; exact GitHub APK name: `VeylRoute-Nexus-Android-1.0.0.apk`; checksum manifest: `SHA256SUMS-Android.txt`. The updater rejects debug/qualification assets and retains existing signer, version and digest checks. The two-secret protected manual signing procedure in SIGNING.md supersedes older secret and bundle-passphrase instructions. Compilation, production signing, independent owner certificate comparison and device acceptance must be confirmed; no public release is implied by this integration.
+Android display branding is VeylRoute Nexus; package, logo, public identity and routing architecture are unchanged. All builds report 1.0.0. Debug 10016, non-debuggable qualification 10017, stable reserved 10018 or higher. Stable tag: `android-v1.0.0`; exact GitHub APK name: `VeylRoute-Nexus-Android-1.0.0.apk`; checksum manifest: `SHA256SUMS-Android.txt`. The updater rejects debug/qualification assets and retains existing signer, version and digest checks. The two-secret protected automatic signing procedure in SIGNING.md supersedes older manual-dispatch, secret and bundle-passphrase instructions. Successful owner-authorized `[android build]` pushes on `develop/android` automatically start qualification signing; manual dispatch remains optional. Existing environment rules apply; public release and device acceptance remain separate gates. Compilation, production signing, independent owner certificate comparison and device acceptance must be confirmed; no public release is implied by this integration.

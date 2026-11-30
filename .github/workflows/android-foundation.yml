@@ -143,7 +143,7 @@ jobs:
   production-candidate-signing:
     name: Production identity qualification signing
     needs: android
-    if: github.repository == 'admknight/VeylRoute' && github.ref == 'refs/heads/develop/android' && github.event_name == 'workflow_dispatch'
+    if: github.repository == 'admknight/VeylRoute' && github.ref == 'refs/heads/develop/android' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[android build]')))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: android-production-signing
