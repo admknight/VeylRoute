@@ -420,7 +420,7 @@ function Get-VeylAboutMode {
 }
 function Refresh-VeylAbout {
     if(-not $script:UiReady){return}
-    $version='3.0.1'
+    $version='3.0.2'
     try{$version=(Read-Text (Join-Path $script:Root 'docs\APP-VERSION.txt')).Trim()}catch{}
     if(-not $version){$version='Unknown'}
     $mode=Get-VeylAboutMode
@@ -881,6 +881,8 @@ function Load-Config {
     finally { $script:SuppressDoh=$false }
     $script:Ui.CbBlockPlainDns.IsChecked=[bool](Field $script:Settings 'BlockPlainDns' $true)
     $script:Ui.CbDisableIPv6.IsChecked=[bool](Field $script:Settings 'DisableIPv6' $true)
+    $script:Ui.CbKillSwitch.IsChecked=[bool](Field $script:Settings 'KillSwitch' $true)
+    $script:Ui.CbKillSwitchLan.IsChecked=[bool](Field $script:Settings 'KillSwitchAllowLan' $true)
     $script:Ui.CbEdgeKill.IsChecked=[bool](Field $script:Settings 'EdgeKillSwitch' $true)
     $script:Ui.CbDisableQuic.IsChecked=[bool](Field $script:Settings 'DisableEdgeQuic' $true)
     $script:Ui.CbOpenEdge.IsChecked=[bool](Field $script:Settings 'OpenEdgeAfterConnect' $false)
@@ -964,7 +966,7 @@ function Save-Config([bool]$ForStart=$false) {
             }
         }
     }
-    if (-not [bool]$script:Ui.CbBlockPlainDns.IsChecked -or -not [bool]$script:Ui.CbDisableIPv6.IsChecked -or -not [bool]$script:Ui.CbEdgeKill.IsChecked) {
+    if (-not [bool]$script:Ui.CbKillSwitch.IsChecked -or -not [bool]$script:Ui.CbBlockPlainDns.IsChecked -or -not [bool]$script:Ui.CbDisableIPv6.IsChecked -or -not [bool]$script:Ui.CbEdgeKill.IsChecked) {
         if (-not (Ask 'One or more fail-closed / leak safeguards would be disabled. This may expose traffic outside Tor. Save these settings anyway?' 'Security warning')) {
             throw 'Save cancelled. Security controls were not changed.'
         }
@@ -978,6 +980,8 @@ function Save-Config([bool]$ForStart=$false) {
     Set-Field $settings 'SocksPort' $ports; Set-Field $settings 'RouteMetric' $metric; Set-Field $settings 'BootstrapTimeoutSeconds' $bootstrap
     Set-Field $settings 'BlockPlainDns' ([bool]$script:Ui.CbBlockPlainDns.IsChecked)
     Set-Field $settings 'DisableIPv6' ([bool]$script:Ui.CbDisableIPv6.IsChecked)
+    Set-Field $settings 'KillSwitch' ([bool]$script:Ui.CbKillSwitch.IsChecked)
+    Set-Field $settings 'KillSwitchAllowLan' ([bool]$script:Ui.CbKillSwitchLan.IsChecked)
     Set-Field $settings 'EdgeKillSwitch' ([bool]$script:Ui.CbEdgeKill.IsChecked)
     Set-Field $settings 'DisableEdgeQuic' ([bool]$script:Ui.CbDisableQuic.IsChecked)
     Set-Field $settings 'OpenEdgeAfterConnect' ([bool]$script:Ui.CbOpenEdge.IsChecked)
@@ -1106,7 +1110,12 @@ function Show-VeylPrivacyStatus([string]$Text,[bool]$FromCache=$false) {
     }else{Set-VeylPrivacyRow 'PrivacyIpv6' 'NOT VERIFIED' 'IPv6 blocking is disabled or its passive check is unavailable' 'Warning'}
     $firewallKey=if($selected){'tor app firewall'}else{'edge kill-switch'}
     $rules=[string]$d[$firewallKey]
-    if($rules -match '^(\d+)/(\d+)\s+rule' -and [int]$Matches[2] -gt 0 -and [int]$Matches[1] -eq [int]$Matches[2]){
+    $killSwitch=[string]$d['kill switch']
+    if(-not $selected -and $killSwitch -match '^ACTIVE'){
+        Set-VeylPrivacyRow 'PrivacyFirewall' 'KILL SWITCH ON' 'System-wide WFP block outside the tunnel; checked by a direct-connection test at connect' 'Accent'
+    }elseif(-not $selected -and $killSwitch -match '^MISSING'){
+        Set-VeylPrivacyRow 'PrivacyFirewall' 'KILL SWITCH MISSING' 'Filters were removed while connected. Disconnect and reconnect.' 'Danger'
+    }elseif($rules -match '^(\d+)/(\d+)\s+rule' -and [int]$Matches[2] -gt 0 -and [int]$Matches[1] -eq [int]$Matches[2]){
         Set-VeylPrivacyRow 'PrivacyFirewall' 'RULES PRESENT' 'Named firewall rules exist; fail-closed behavior still needs testing' 'Accent'
     }else{Set-VeylPrivacyRow 'PrivacyFirewall' 'NOT VERIFIED' 'Required app/Edge rule not observed; check routing protection' 'Warning'}
     $script:Ui.PrivacyCheckedAt.Text=if($FromCache){'Saved observation for this session - fresh test pending'}else{'Checked '+(Get-Date -Format 'HH:mm:ss')+' | Auto recheck about every 3 minutes'}
@@ -2189,8 +2198,8 @@ function Wire-Events {
     })
     $script:Ui.BtnSetupGuide.Add_Click({try{Show-VeylSetupGuide}catch{Notice $_.Exception.Message 'Setup guide' ([System.Windows.MessageBoxImage]::Error)}})
     $script:Ui.BtnAbout.Add_Click({Show-Page 'About'})
-    $script:Ui.BtnAboutGitHub.Add_Click({Start-Process 'https://github.com/admknight/VeylRoute' | Out-Null})
-    $script:Ui.BtnAboutReleaseNotes.Add_Click({Start-Process 'https://github.com/admknight/VeylRoute/releases/latest' | Out-Null})
+    $script:Ui.BtnAboutGitHub.Add_Click({Start-Process 'https://github.com/admknight/VeylRouteNexus' | Out-Null})
+    $script:Ui.BtnAboutReleaseNotes.Add_Click({Start-Process 'https://github.com/admknight/VeylRouteNexus/releases' | Out-Null})
     $script:Ui.BtnAboutLicenses.Add_Click({
         try{Start-Process -FilePath 'notepad.exe' -ArgumentList ('"'+(Join-Path $script:Root 'LICENSE')+'"') | Out-Null}
         catch{Notice $_.Exception.Message 'License unavailable' ([System.Windows.MessageBoxImage]::Error)}
@@ -2528,7 +2537,7 @@ function GUI-Startup {
         'BtnCheckExits','CountryAvailabilityNote','TxtCountrySearch','ListCountries','CountryCount','BtnSelectVisible','BtnClearCountries','CmbCountryMode','CmbFixedCountry','CbStrictCountry',
         'CmbDohProvider','TxtDoh1','TxtDoh2','TxtDohEndpoint','CbEnableApps','ListApps','BtnAddApp','BtnRemoveApp',
         'CbEnableTorApps','CbTorAppKillSwitch','CbBlockTorAppUdp','ListTorApps','BtnAddTorApp','BtnRemoveTorApp',
-        'TxtBridges','BridgeCount','BtnValidateBridges','BtnGetBridges','BtnPasteBridges','CbBlockPlainDns','CbDisableIPv6','CbEdgeKill','CbDisableQuic','CbOpenEdge','CbFreshState',
+        'TxtBridges','BridgeCount','BtnValidateBridges','BtnGetBridges','BtnPasteBridges','CbKillSwitch','CbKillSwitchLan','CbBlockPlainDns','CbDisableIPv6','CbEdgeKill','CbDisableQuic','CbOpenEdge','CbFreshState',
         'TxtSocksPort','TxtRouteMetric','TxtBootstrap','CbRetry','TxtAttempts','TxtProbeDelay',
         'UpdateSummary','InstalledTor','LatestTor','LatestBundle','UpdateNotes','BtnUpdates','BtnTorReleases','BtnInventory','BtnProvisionHelpers','BtnImportComponents',
         'TransferPanel','TransferStatus','TransferStage','TransferProgress','TransferBytes','TransferLocation','TransferDescription',

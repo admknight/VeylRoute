@@ -16,8 +16,13 @@ $checkPath=Join-Path $gui 'app-release.json'
 $candidatePath=Join-Path $work 'verified-app-update.json'
 $applyRecord=Join-Path $work 'last-apply.json'
 $session=Join-Path $rootPath 'runtime\session-state.json'
-$repo='admknight/VeylRoute'
-$api='https://api.github.com/repos/'+$repo+'/releases/latest'
+# Permanent GitHub repository identity. Names are accepted only after the ID matches,
+# so a rename never breaks updates and a look-alike repository is never trusted.
+$repoId=[long]1463968322
+$trustedRepos=@('admknight/VeylRouteNexus','admknight/VeylRoute')
+$script:Repo=$null
+$apiReleases='https://api.github.com/repositories/'+$repoId+'/releases?per_page=100'
+$userAgent='VeylRoute-Windows-AppUpdater/'+$(try{([IO.File]::ReadAllText((Join-Path $rootPath 'docs\APP-VERSION.txt'))).Trim()}catch{'unknown'})
 $script:Stage='Starting'
 function Save-Record([string]$Path,$Data){
     $folder=[IO.Path]::GetDirectoryName($Path)
@@ -61,24 +66,36 @@ function Assert-Idle {
 }
 function Assert-ReleaseUrl([string]$Url,[string]$Tag,[string]$Name){
     if($Tag -notmatch '^v\d+\.\d+\.\d+$' -or $Name -notmatch '^[A-Za-z0-9._-]+$'){throw 'Invalid release asset identifier.'}
-    $expected='https://github.com/'+$repo+'/releases/download/'+$Tag+'/'+$Name
-    if($Url -cne $expected){throw ('Unexpected GitHub release asset URL for '+$Name)}
+    if($trustedRepos -cnotcontains [string]$script:Repo){throw 'Repository identity was not confirmed before asset validation.'}
+    if($Url -ceq ('https://github.com/'+$script:Repo+'/releases/download/'+$Tag+'/'+$Name)){return}
+    throw ('Unexpected GitHub release asset URL for '+$Name)
+}
+function Resolve-TrustedRepo($Headers){
+    $meta=Invoke-RestMethod -Uri ('https://api.github.com/repositories/'+$repoId) -Headers $Headers -TimeoutSec 25 -UseBasicParsing -ErrorAction Stop
+    if([long]$meta.id -ne $repoId -or ($trustedRepos -cnotcontains [string]$meta.full_name)){throw 'GitHub did not confirm the official VeylRoute Nexus repository identity.'}
+    $script:Repo=[string]$meta.full_name
 }
 function Get-ReleaseInfo {
     [Net.ServicePointManager]::SecurityProtocol=[Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-    $headers=@{'User-Agent'='VeylRoute-Windows-AppUpdater/3.0.1';'Accept'='application/vnd.github+json'}
-    $release=Invoke-RestMethod -Uri $api -Headers $headers -TimeoutSec 25 -UseBasicParsing -ErrorAction Stop
-    if([bool]$release.draft -or [bool]$release.prerelease){throw 'GitHub did not provide a stable release.'}
+    $headers=@{'User-Agent'=$userAgent;'Accept'='application/vnd.github+json'}
+    Resolve-TrustedRepo $headers
+    # Do not depend on GitHub's single "latest" pointer: Android and Linux releases share
+    # this repository. Choose the highest stable Windows tag (vMAJOR.MINOR.PATCH) only.
+    # Windows PowerShell 5.1 returns a JSON array as one object; assign first so the pipe unrolls it.
+    $all=Invoke-RestMethod -Uri $apiReleases -Headers $headers -TimeoutSec 25 -UseBasicParsing -ErrorAction Stop
+    $stable=@($all | Where-Object { -not [bool]$_.draft -and -not [bool]$_.prerelease -and ([string]$_.tag_name) -match '^v\d+\.\d+\.\d+$' } |
+        Sort-Object -Property @{Expression={[version](([string]$_.tag_name).Substring(1))}} -Descending)
+    if($stable.Count -lt 1){throw 'GitHub has no stable Windows release with a supported version tag.'}
+    $release=$stable[0]
     $tag=[string]$release.tag_name
-    if($tag -notmatch '^v(\d+\.\d+\.\d+)$'){throw 'GitHub latest release has no supported stable semantic version tag.'}
-    $v=[version]$Matches[1]
+    $v=[version]($tag.Substring(1))
     $mode=Get-InstallMode
     $suffix=if($mode -eq 'setup'){'-Setup.exe'}else{'-Portable.zip'}
     # PowerShell -match cannot concatenate a RHS expression without parentheses.
-    $matches=@($release.assets | Where-Object {$_.name -match ('^VeylRoute-Windows-[A-Za-z0-9._-]+' + [regex]::Escape($suffix) + '$')})
+    $packages=@($release.assets | Where-Object {$_.name -match ('^VeylRoute-Windows-[A-Za-z0-9._-]+' + [regex]::Escape($suffix) + '$')})
     $hashItems=@($release.assets | Where-Object {$_.name -ceq 'SHA256SUMS.txt'})
-    if($matches.Count -ne 1 -or $hashItems.Count -ne 1){throw "The stable release does not provide exactly one $mode package and one checksum file."}
-    $asset=$matches[0];$hashAsset=$hashItems[0]
+    if($packages.Count -ne 1 -or $hashItems.Count -ne 1){throw "The stable release does not provide exactly one $mode package and one checksum file."}
+    $asset=$packages[0];$hashAsset=$hashItems[0]
     Assert-ReleaseUrl ([string]$asset.browser_download_url) $tag ([string]$asset.name)
     Assert-ReleaseUrl ([string]$hashAsset.browser_download_url) $tag 'SHA256SUMS.txt'
     if([double]$asset.size -le 1000 -or [double]$asset.size -gt 120MB){throw 'Release package has an unexpected download size.'}
@@ -93,7 +110,7 @@ function Get-VerifiedHashes([string]$Text,[string]$Name){
 }
 function Invoke-Download([string]$Url,[string]$Destination){
     if((Test-Path -LiteralPath $Destination -PathType Leaf)){Remove-Item -LiteralPath $Destination -Force}
-    $headers=@{'User-Agent'='VeylRoute-Windows-AppUpdater/3.0.1'}
+    $headers=@{'User-Agent'=$userAgent}
     Invoke-WebRequest -Uri $Url -UseBasicParsing -Headers $headers -TimeoutSec 90 -OutFile $Destination -ErrorAction Stop | Out-Null
     if(-not(Test-Path -LiteralPath $Destination -PathType Leaf)){throw 'Download did not create the expected file.'}
 }
