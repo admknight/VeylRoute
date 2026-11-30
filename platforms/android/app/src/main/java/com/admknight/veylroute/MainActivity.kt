@@ -121,6 +121,12 @@ class MainActivity : ComponentActivity() {
         var update by remember { mutableStateOf(ControlChecks.Update("Not checked", null)) }
         var stagedUpdate by remember { mutableStateOf<java.io.File?>(null) }
         var updateMessage by remember { mutableStateOf("") }
+        var updateProgress by remember { mutableIntStateOf(-2) }
+        var checkingUpdate by remember { mutableStateOf(false) }
+        var updatePrompt by remember { mutableStateOf(false) }
+        var updateNotifications by remember { mutableStateOf(prefs.getBoolean("updates.notify",false)) }
+        var lastAutoCheck by remember { mutableLongStateOf(prefs.getLong("updates.last",0L)) }
+        var lastPageCheck by remember { mutableStateOf(false) }
         val loadedNetwork = remember(settingsRevision) { runCatching { ConnectionSettings.network(prefs) } }
         var dnsMode by remember(settingsRevision) { mutableStateOf(loadedNetwork.getOrNull()?.dns ?: DnsMode.MAPPED) }
         var hostText by remember(settingsRevision) { mutableStateOf(prefs.getString(NetworkPolicy.HOST_PREF, "") ?: "") }
@@ -158,6 +164,73 @@ class MainActivity : ComponentActivity() {
             routingMode == RoutingPolicy.SELECTED_APPS && torApps.isEmpty() -> "Choose at least one app on the app routing page."
             !(BuildConfig.DEBUG || BuildConfig.QUALIFICATION_CANDIDATE || BuildConfig.QUALIFIED_RELEASE) -> "VPN unavailable in this build."
             else -> null
+        }
+        // Like ScopeGrid, provide a foreground check and a single install action.
+        // No background direct request while connected; app-open checks require opt-in.
+        fun checkUpdate(automatic: Boolean = false) {
+            if (checking || status.active || BuildConfig.FLAVOR != "github") return
+            checking = true; checkingUpdate = true; updateProgress = -1
+            updateMessage = "Checking for a new Android version…"
+            scope.launch {
+                try {
+                    val found = withContext(Dispatchers.IO) { ControlChecks.androidUpdate(this@MainActivity) }
+                    if (update.asset != found.asset) stagedUpdate = null
+                    update = found
+                    updateMessage = ""
+                    lastAutoCheck = System.currentTimeMillis()
+                    prefs.edit().putLong("updates.last",lastAutoCheck).apply()
+                    val tag = found.asset?.tag
+                    if (automatic && tag != null && tag != prefs.getString("updates.skipped","") &&
+                        System.currentTimeMillis() >= prefs.getLong("updates.remind",0L) && !status.active) updatePrompt = true
+                } catch (_: Exception) {
+                    update = ControlChecks.Update("Could not check for updates.",null)
+                    stagedUpdate = null
+                    updateMessage = "Check GitHub connectivity while disconnected, then try again."
+                } finally { checkingUpdate = false; checking = false; updateProgress = -2 }
+            }
+        }
+        LaunchedEffect(page,status.active) {
+            if (page != Page.UPDATES) lastPageCheck = false
+            else if (!status.active && !lastPageCheck && !BuildConfig.DEBUG && BuildConfig.FLAVOR == "github") {
+                lastPageCheck = true
+                if (!checking && !update.checked) checkUpdate()
+            }
+        }
+        LaunchedEffect(updateNotifications,status.active) {
+            if (!BuildConfig.DEBUG && BuildConfig.FLAVOR == "github" && updateNotifications && !status.active) {
+                val now = System.currentTimeMillis()
+                if (!checking && (lastAutoCheck <= 0L || now < lastAutoCheck || now-lastAutoCheck >= 6*60*60*1000L)) checkUpdate(true)
+            }
+        }
+        fun downloadAndInstall(asset: VerifiedUpdate.Asset) {
+            if (checking || status.active) return
+            checking = true; checkingUpdate = true; updateProgress = -1
+            updateMessage = "Preparing verified update…"
+            scope.launch {
+                try {
+                    val file = withContext(Dispatchers.IO) {
+                        VerifiedUpdate.stage(this@MainActivity,asset) { done,total ->
+                            val percent = if (total>0) (done*100L/total).coerceIn(0,99).toInt() else -1
+                            runOnUiThread { if (checkingUpdate) { updateProgress = percent; updateMessage = "Downloading verified APK…" } }
+                        }
+                    }
+                    stagedUpdate = file
+                    updateProgress = 100
+                    updateMessage = "Download verified. Your application settings are retained by a signed in-place upgrade."
+                    if (SessionState.status.value.active) {
+                        updateMessage = "Disconnect before installing the verified update."
+                    } else if (!packageManager.canRequestPackageInstalls()) {
+                        updateMessage = "Allow installation in Android settings, then return and tap Install."
+                        startActivity(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:$packageName")))
+                    } else {
+                        val installer = withContext(Dispatchers.IO) { VerifiedUpdate.install(this@MainActivity,asset,file) }
+                        if (!SessionState.status.value.active) startActivity(installer)
+                    }
+                } catch (_: Exception) {
+                    updateProgress = -2
+                    updateMessage = "Update interrupted or verification failed. Nothing was installed. Retry while disconnected."
+                } finally { checkingUpdate = false; checking = false }
+            }
         }
         val fromTile by tileAction
         LaunchedEffect(fromTile) {
@@ -448,45 +521,51 @@ class MainActivity : ComponentActivity() {
                             InfoCard("Distribution", "Channel: ${BuildConfig.FLAVOR}. " + if (BuildConfig.PUBLIC_DISTRIBUTION) "Public release; device privacy and recovery not independently verified." else if (BuildConfig.QUALIFICATION_CANDIDATE) "Non-debuggable qualification candidate; not qualified for privacy." else if (BuildConfig.QUALIFIED_RELEASE) "Qualified release." else "Development build.")
                         }
                         Page.UPDATES -> {
-                            InfoCard("Installed components", "Tor Android 0.4.9.17.1\nHevSocks5Tunnel 2.19.3\nIPtProxy 5.9.0\nApp ${BuildConfig.VERSION_NAME}\nComponents are packaged with the application.")
                             if (BuildConfig.FLAVOR == "github") {
-                                Text("The check uses GitHub directly while disconnected; it never treats Windows or Linux releases as Android updates.", color = mutedColor)
-                                InfoCard("Android release", update.summary)
-                                OutlinedButton(enabled = !status.active && !checking, onClick = {
-                                    checking = true
-                                    scope.launch {
-                                        stagedUpdate = null; updateMessage = ""
-                                        update = try { withContext(Dispatchers.IO) { ControlChecks.androidUpdate() } }
-                                        catch (_: Exception) { ControlChecks.Update("Update check failed.", null) }
-                                        finally { checking = false }
+                                Card(Modifier.fillMaxWidth()) {
+                                    Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+                                        Text("App updates",style=MaterialTheme.typography.titleLarge)
+                                        Text("Installed version ${BuildConfig.VERSION_NAME}",color=mutedColor)
+                                        Text(if(checkingUpdate && stagedUpdate==null) updateMessage else update.summary,style=MaterialTheme.typography.titleMedium)
+                                        val asset=update.asset
+                                        if(asset!=null) {
+                                            Text("Available version ${asset.tag.removePrefix("android-v")} · " +
+                                                (UpdatePolicy.expectedAbis(asset.tag,asset.name).singleOrNull() ?: "Universal") +
+                                                String.format(Locale.ROOT," · %.1f MB",asset.bytes/1_000_000.0),color=mutedColor)
+                                        }
+                                        if(updateProgress>=-1) {
+                                            Box(Modifier.fillMaxWidth().padding(8.dp),contentAlignment=Alignment.Center) {
+                                                if(updateProgress<0) CircularProgressIndicator(Modifier.size(88.dp))
+                                                else {
+                                                    CircularProgressIndicator(progress={updateProgress.coerceIn(0,100)/100f},modifier=Modifier.size(88.dp))
+                                                    Text(if(updateProgress==100) "Verified" else "$updateProgress%",fontWeight=FontWeight.Bold)
+                                                }
+                                            }
+                                        }
+                                        if(updateMessage.isNotBlank()) Text(updateMessage,color=mutedColor)
+                                        if(status.active) Text("Disconnect before checking, downloading or installing. No direct update traffic is initiated during a VeylRoute session.",color=accentColor)
+                                        if(asset!=null) Button(enabled=!status.active && !checking,onClick={downloadAndInstall(asset)},modifier=Modifier.fillMaxWidth()) {
+                                            Text(if(stagedUpdate!=null) "Install" else "Download and install")
+                                        }
+                                        FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                                            OutlinedButton(enabled=!status.active && !checking,onClick={checkUpdate()}) { Text("Check for updates") }
+                                            update.url?.let { link -> TextButton(enabled=!status.active && !checking,onClick={runCatching { startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(link))) }}) { Text("View release") } }
+                                        }
                                     }
-                                }, modifier = Modifier.fillMaxWidth()) { Text("Check for Android updates") }
-                                update.asset?.let { asset ->
-                                    Button(enabled = !status.active && !checking, onClick = {
-                                        checking = true; stagedUpdate = null; updateMessage = "Downloading and verifying APK…"
-                                        scope.launch {
-                                            try { stagedUpdate = withContext(Dispatchers.IO) { VerifiedUpdate.stage(this@MainActivity, asset) }; updateMessage = "Verified checksum, package, version and signing certificate." }
-                                            catch (_: Exception) { updateMessage = "Update could not be verified. No installation performed." }
-                                            finally { checking = false }
-                                        }
-                                    }, modifier = Modifier.fillMaxWidth()) { Text("Download and verify update") }
-                                    stagedUpdate?.let { file -> OutlinedButton(enabled = !status.active && !checking, onClick = {
-                                        checking = true
-                                        scope.launch {
-                                            try { val install = withContext(Dispatchers.IO) { VerifiedUpdate.install(this@MainActivity, asset,file) }; if (!SessionState.status.value.active) startActivity(install) }
-                                            catch (_: Exception) { updateMessage = "Install not started. Check VPN state, signing and Android install permission." }
-                                            finally { checking = false }
-                                        }
-                                    }, modifier = Modifier.fillMaxWidth()) { Text("Install verified APK (Android confirmation)") } }
-                                    OutlinedButton(enabled = !status.active, onClick = { runCatching { startActivity(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName"))) } }, modifier = Modifier.fillMaxWidth()) { Text("Android install permission") }
                                 }
-                                if (checking) { LinearProgressIndicator(Modifier.fillMaxWidth()); Text("Working…", color = mutedColor, style=MaterialTheme.typography.bodySmall) }
-                                if (updateMessage.isNotBlank()) Text(updateMessage, color = mutedColor)
-                                update.url?.let { link -> OutlinedButton(enabled = !status.active, onClick = {
-                                    runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link))) }
-                                }, modifier = Modifier.fillMaxWidth()) { Text("View release") } }
-                            } else InfoCard("Google Play", "Updates for this variant must be provided by Google Play. No sideload updater.")
-                            Text("GitHub updates require verified APK metadata, SHA-256 manifest, matching signer and Android installation confirmation. Native components are updated atomically with the APK; no independent native binary replacement. Production signature verification is performed during CI; signed upgrades still require independent device testing.", color = mutedColor)
+                                if(update.notes.isNotBlank()) InfoCard(if(update.asset!=null) "What's new" else "Current release notes",update.notes)
+                                Row(Modifier.fillMaxWidth().heightIn(min=48.dp).toggleable(value=updateNotifications,enabled=!status.active && !checking,role=Role.Switch,onValueChange={
+                                    updateNotifications=it; prefs.edit().putBoolean("updates.notify",it).apply()
+                                }),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text("Tell me about new versions")
+                                        Text("Optional check on app open or return to disconnected state, at most every six hours. Uses GitHub directly only when disconnected.",color=mutedColor,style=MaterialTheme.typography.bodySmall)
+                                    }
+                                    Switch(checked=updateNotifications,onCheckedChange=null,enabled=!status.active && !checking)
+                                }
+                                Text("Updates are verified against the official Android release, SHA-256 manifest, exact APK size, CPU architecture, application identity and installed signing certificate. Android always asks for installation confirmation.",color=mutedColor)
+                            } else InfoCard("Google Play","Updates for this variant must be provided by Google Play. No sideload updater.")
+                            InfoCard("Installed components", "Tor Android 0.4.9.17.1\nHevSocks5Tunnel 2.20.0\nIPtProxy 5.9.0\nApp ${BuildConfig.VERSION_NAME}\nComponents are packaged with the application.")
                         }
                         Page.HELP -> {
                             InfoCard("1 · Connect", "Start on Home and tap Connect. Automatic is recommended; you do not need to choose a country or enter bridge details for the built-in method. Allow the Android VPN request. Availability depends on your network.")
@@ -529,6 +608,15 @@ class MainActivity : ComponentActivity() {
                 text = { DialogBody(if (BuildConfig.QUALIFIED_RELEASE) "Tap Connect to get started. Automatic is recommended for most users. Android will ask you to allow the VPN connection. You can change locations and privacy preferences later." else if (BuildConfig.PUBLIC_DISTRIBUTION) "Welcome! Try the automatic connection method or open the setup guide. Device privacy and recovery are not independently verified; do not rely on this app for sensitive activity." else "Welcome! Tap Connect to try the automatic connection method, or open the setup guide for help. This is a test build; do not rely on it for privacy.") },
                 confirmButton = { TextButton(onClick = { firstRun = false; prefs.edit().putBoolean("setup_guide_seen", true).apply(); navigate(Page.HOME, true) }) { Text("Get started") } },
                 dismissButton = { TextButton(onClick = { firstRun = false; prefs.edit().putBoolean("setup_guide_seen", true).apply(); navigate(Page.HELP) }) { Text("Setup guide") } })
+            if (updatePrompt && !status.active && update.asset != null) AlertDialog(
+                onDismissRequest={updatePrompt=false},
+                title={Text("VeylRoute Nexus update available")},
+                text={DialogBody("${update.asset?.tag?.removePrefix("android-v")} is ready. Review release notes and install when you choose.")},
+                confirmButton={TextButton(onClick={updatePrompt=false; navigate(Page.UPDATES)}) { Text("View update") }},
+                dismissButton={FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                    TextButton(onClick={updatePrompt=false; prefs.edit().putLong("updates.remind",System.currentTimeMillis()+6*60*60*1000L).apply()}) { Text("Later") }
+                    TextButton(onClick={updatePrompt=false; prefs.edit().putString("updates.skipped",update.asset?.tag.orEmpty()).apply()}) { Text("Skip this version") }
+                }})
             if (consentNotice) AlertDialog(onDismissRequest = { consentNotice = false }, title = { Text(if (BuildConfig.QUALIFIED_RELEASE || BuildConfig.PUBLIC_DISTRIBUTION) "Connect to VeylRoute Nexus?" else "Start test connection?") },
                 text = { DialogBody(if (BuildConfig.QUALIFIED_RELEASE) "Android may ask permission to create a VPN connection. Selected routing rules apply; excluded apps and the VeylRoute Nexus engine use normal networking. If the connection fails, routed apps may be unable to access the internet." else if (BuildConfig.PUBLIC_DISTRIBUTION) "Android may request VPN permission. Device privacy, leak containment and recovery have not been independently verified. Do not rely on this app for sensitive activity. Routed apps may lose connectivity; excluded apps and engine traffic use the normal network." else "Android may ask you to allow the VPN connection. This is an unqualified test build; do not rely on it for privacy. Routed apps may lose connectivity. Excluded apps and VeylRoute Nexus engine traffic use the normal network. Continue only for controlled testing.") },
                 confirmButton = { TextButton(enabled = cannotConnect == null && !status.active, onClick = { consentNotice = false; connect() }) { Text(if (BuildConfig.QUALIFIED_RELEASE || BuildConfig.PUBLIC_DISTRIBUTION) "Connect" else "Start test") } },

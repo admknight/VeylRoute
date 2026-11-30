@@ -11,7 +11,8 @@ import javax.net.ssl.HttpsURLConnection
 
 /** User-initiated, direct metadata checks are available only when no session is active. */
 object ControlChecks {
-    private fun httpsJson(url: String): String {
+    private fun httpsJson(url: String, guard: () -> Unit = {}): String {
+        guard()
         val c = URL(url).openConnection() as HttpsURLConnection
         try {
             c.connectTimeout = 10000; c.readTimeout = 15000
@@ -22,6 +23,7 @@ object ControlChecks {
             return c.inputStream.bufferedReader(Charsets.UTF_8).use { reader ->
                 val buffer = CharArray(8192); val out = StringBuilder()
                 while (true) {
+                    guard()
                     val n = reader.read(buffer); if (n < 0) break
                     check(out.length + n <= 8_000_000); out.append(buffer, 0, n)
                 }
@@ -62,24 +64,26 @@ object ControlChecks {
         return ExitAvailability(result, published, System.currentTimeMillis())
     }
 
-    data class Update(val summary: String, val url: String?, val asset: VerifiedUpdate.Asset? = null)
-    fun androidUpdate(): Update {
+    data class Update(val summary: String, val url: String?, val asset: VerifiedUpdate.Asset? = null, val notes: String = "", val checked: Boolean = false)
+    fun androidUpdate(context: Context): Update {
+        val guard = { VerifiedUpdate.eligible(context) }
+        guard()
         val repo = UpdatePolicy.repositories.firstNotNullOfOrNull { candidate ->
             runCatching {
-                val metadata = JSONObject(httpsJson("https://api.github.com/repos/$candidate"))
+                val metadata = JSONObject(httpsJson("https://api.github.com/repos/$candidate",guard))
                 UpdatePolicy.trustedRepository(metadata.getLong("id"), metadata.getString("full_name"))
             }.getOrNull()
         } ?: error("Official repository identity unavailable")
-        val releases = JSONArray(httpsJson("https://api.github.com/repos/$repo/releases?per_page=100"))
+        val releases = JSONArray(httpsJson("https://api.github.com/repos/$repo/releases?per_page=100",guard))
         val candidates = (0 until releases.length()).map { releases.getJSONObject(it) }.filter {
             !it.optBoolean("draft") && !it.optBoolean("prerelease") &&
                 Regex("android-v[0-9]+\\.[0-9]+\\.[0-9]+").matches(it.optString("tag_name")) &&
                 it.optJSONArray("assets")?.let { assets -> (0 until assets.length()).any { i -> assets.getJSONObject(i).optString("name").endsWith(".apk", true) } } == true
         }.filter { runCatching { UpdatePolicy.version(it.getString("tag_name")) }.isSuccess }
             .sortedWith { a,b -> UpdatePolicy.compare(UpdatePolicy.version(b.getString("tag_name")),UpdatePolicy.version(a.getString("tag_name"))) }
-        val latest = candidates.firstOrNull() ?: return Update("No stable Android release is published.", null)
+        val latest = candidates.firstOrNull() ?: return Update("No stable Android release is published.", null, checked=true)
         val tag = latest.getString("tag_name")
-        if ((BuildConfig.QUALIFIED_RELEASE || BuildConfig.PUBLIC_DISTRIBUTION) && UpdatePolicy.compare(UpdatePolicy.version(tag),UpdatePolicy.version(BuildConfig.VERSION_NAME)) <= 0) return Update("Already on the latest Android release.",null)
+        if ((BuildConfig.QUALIFIED_RELEASE || BuildConfig.PUBLIC_DISTRIBUTION) && UpdatePolicy.compare(UpdatePolicy.version(tag),UpdatePolicy.version(BuildConfig.VERSION_NAME)) <= 0) return Update("You have the latest version.",null,notes=latest.optString("body").take(5000),checked=true)
         val assets = latest.getJSONArray("assets")
         val list = (0 until assets.length()).map { assets.getJSONObject(it) }
         val name = UpdatePolicy.selectAsset(tag, android.os.Build.SUPPORTED_ABIS.toList(), list.map { it.optString("name") })
@@ -88,7 +92,9 @@ object ControlChecks {
         val digest = apk?.optString("digest")?.takeIf { it.startsWith("sha256:") }?.removePrefix("sha256:")
         val url = "https://github.com/$repo/releases/tag/$tag"
         val asset = if (name != null && apk != null && sum != null && digest != null && Regex("[0-9a-f]{64}").matches(digest)) {
-            val candidate = VerifiedUpdate.Asset(tag,name,apk.getString("browser_download_url"),digest,sum.getString("browser_download_url"))
+            val bytes = apk.optLong("size",0L)
+            require(bytes in 1..200L*1024*1024) { "Invalid APK size." }
+            val candidate = VerifiedUpdate.Asset(tag,name,apk.getString("browser_download_url"),digest,sum.getString("browser_download_url"),bytes)
             UpdatePolicy.validateAsset(tag,name,candidate.url,digest,candidate.checksumUrl)
             candidate
         } else null
@@ -98,6 +104,7 @@ object ControlChecks {
             val size = if (bytes > 0) String.format(java.util.Locale.ROOT," · %.1f MB",bytes / 1_000_000.0) else ""
             "Stable Android release $tag · $abi$size"
         }
-        return Update(summary, url, asset)
+        guard()
+        return Update(summary, url, asset, latest.optString("body").take(5000), checked=true)
     }
 }

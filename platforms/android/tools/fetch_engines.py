@@ -16,9 +16,9 @@ ARTIFACTS = (
     ("tor-android-0.4.9.17.1.aar",
      "https://raw.githubusercontent.com/guardianproject/gpmaven/master/info/guardianproject/tor-android/0.4.9.17.1/tor-android-0.4.9.17.1.aar",
      "74d007c4ed6b5ff4fdadf3e2c3113fe7d7b4026717e633230cd8936a141a9ac3"),
-    ("hev-socks5-tunnel-2.19.3.aar",
-     "https://github.com/heiher/hev-socks5-tunnel/releases/download/2.19.3/hev-socks5-tunnel.aar",
-     "ab6c581e6157680cfe5687ee7bbdcf95405c006c2db3701879ec44b9e5f83836"),
+    ("hev-socks5-tunnel-2.20.0.aar",
+     "https://github.com/heiher/hev-socks5-tunnel/releases/download/2.20.0/hev-socks5-tunnel.aar",
+     "ae8a2e96b80b4eccccd037805a4bb4a278090c89dbcae8bc6fcb7634e9a255b9"),
 )
 
 def digest(path):
