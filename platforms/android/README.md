@@ -2,6 +2,8 @@
 
 **Current public release:** see [Android releases](https://github.com/admknight/VeylRouteNexus/releases?q=android-v&expanded=true) · Android 10+ · ARM64, ARMv7, x86-64 and universal APKs, same permanent signer.
 
+**New in 1.1:** redesigned Home, Locations, Privacy and Settings; connection timeline; draggable world map; Connection Assist (fresh bridges from the Tor Project); bridge import from a QR image; home-screen widget; short onboarding.
+
 [![Android releases](https://img.shields.io/badge/download-Android%20APKs-3DDC84.svg)](https://github.com/admknight/VeylRouteNexus/releases?q=android-v&expanded=true)
 [![Android builds](https://github.com/admknight/VeylRouteNexus/actions/workflows/android-foundation.yml/badge.svg?branch=develop%2Fandroid)](https://github.com/admknight/VeylRouteNexus/actions/workflows/android-foundation.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-43A7FF.svg)](../../LICENSE)
