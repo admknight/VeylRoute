@@ -159,6 +159,10 @@ class VeylVpnService : VpnService() {
                         if (previous != null && networks != previous) {
                             try {
                                 stopForwarding()
+                                // A lost network leaves Tor holding bridge/guard connections that can no longer
+                                // carry traffic, so pages stall until they time out. Re-open Tor's network
+                                // so it reconnects over the new path. Nothing is ever sent outside Tor.
+                                if (networks.isNotEmpty() && !networks.containsAll(previous)) refreshTorNetwork()
                                 if (recovery.state == NativeRecoveryPolicy.State.ACTIVE && startupFailure == null)
                                     publish(Phase.BLOCKED, "Underlying network changed; waiting for Tor readiness. Captured traffic blocked.")
                             } catch (_: EngineFault) { recoverNative("Tunnel stop failed during network change") }
@@ -455,6 +459,19 @@ class VeylVpnService : VpnService() {
         } catch (_: LinkageError) {
             recoverNative("Native engine unavailable")
         }
+    }
+
+    /** Close Tor's connections bound to a lost network and let it reconnect. Worker thread only. */
+    private fun refreshTorNetwork() {
+        val control = engine ?: return
+        if (stopping.get() || startupFailure != null || control.faulted) return
+        if (recovery.state != NativeRecoveryPolicy.State.ACTIVE || automaticAttempts?.draining == true) return
+        control.setConf("DisableNetwork", "1")
+        control.setConf("DisableNetwork", "0")
+        forwardingGeneration++
+        torExitConfirmed = false
+        confirmedExitIp = null
+        SessionState.network("Network changed; Tor is reconnecting over the new network")
     }
 
     private fun requestCircuit() {

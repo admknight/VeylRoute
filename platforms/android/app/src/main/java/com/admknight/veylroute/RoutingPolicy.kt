@@ -7,7 +7,6 @@ object RoutingPolicy {
     const val SYSTEM_WIDE = "system_wide"
     const val SELECTED_APPS = "selected_apps"
     const val VPN_QUALIFIED = false
-    const val UPDATES_ENABLED = false
     const val TUN_IPV4 = "198.18.0.1"
     const val TUN_IPV6 = "fd42:7665:796c::1"
     const val DNS_IPV4 = "198.18.0.2"

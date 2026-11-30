@@ -19,6 +19,11 @@ ARTIFACTS = (
     ("hev-socks5-tunnel-2.20.0.aar",
      "https://github.com/heiher/hev-socks5-tunnel/releases/download/2.20.0/hev-socks5-tunnel.aar",
      "ae8a2e96b80b4eccccd037805a4bb4a278090c89dbcae8bc6fcb7634e9a255b9"),
+    # Pluggable transports (Lyrebird obfs4/WebTunnel, Snowflake). Pinned by SHA-256 like the
+    # other engines; Maven Central SHA-1 65c1845ed9b19eed6586d5e3fcdcf554c8c0db30 cross-checked.
+    ("IPtProxy-5.9.0.aar",
+     "https://repo1.maven.org/maven2/com/netzarchitekten/IPtProxy/5.9.0/IPtProxy-5.9.0.aar",
+     "cf2e33983d80f3d731c1257540f9ca4a70b841781ac41adc6cbf500f2362c1a3"),
 )
 
 def digest(path):

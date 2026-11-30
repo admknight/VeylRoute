@@ -17,6 +17,10 @@ class UpdatePolicyTest {
         assertThrows(IllegalArgumentException::class.java) { UpdatePolicy.validateAsset("v3.0.1",name,base+name,hash,base+"SHA256SUMS-Android.txt") }
         assertThrows(IllegalArgumentException::class.java) { UpdatePolicy.validateAsset(tag,name,"https://example.org/$name",hash,base+"SHA256SUMS-Android.txt") }
     }
+    @Test fun repositoryLookedUpByPermanentId() {
+        assertEquals("https://api.github.com/repositories/1463968322", UpdatePolicy.repositoryApi())
+        assertTrue(UpdatePolicy.releasesApi().startsWith("https://api.github.com/repositories/1463968322/releases"))
+    }
     @Test fun repositoryRenamePreservesStrictIdentity() {
         val renamed = "https://github.com/admknight/VeylRouteNexus/releases/download/$tag/"
         assertEquals("admknight/VeylRouteNexus", UpdatePolicy.trustedRepository(1463968322L, "admknight/VeylRouteNexus"))

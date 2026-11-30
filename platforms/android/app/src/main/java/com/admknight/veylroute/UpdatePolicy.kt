@@ -5,6 +5,8 @@ import java.util.Locale
 object UpdatePolicy {
     const val REPOSITORY_ID = 1463968322L
     val repositories = listOf("admknight/VeylRouteNexus", "admknight/VeylRoute")
+    fun repositoryApi(): String = "https://api.github.com/repositories/$REPOSITORY_ID"
+    fun releasesApi(): String = "https://api.github.com/repositories/$REPOSITORY_ID/releases?per_page=100"
     fun trustedRepository(id: Long, fullName: String): String {
         require(id == REPOSITORY_ID && fullName in repositories)
         return fullName

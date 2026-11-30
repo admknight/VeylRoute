@@ -37,7 +37,7 @@ jobs:
     runs-on: windows-2025
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Check source and safe public defaults
         shell: pwsh
         run: |
@@ -70,7 +70,7 @@ jobs:
     runs-on: windows-2025
     timeout-minutes: 35
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Ensure Inno Setup is available
         shell: pwsh
         run: |
@@ -113,7 +113,7 @@ jobs:
           }
           [IO.File]::WriteAllLines((Join-Path $out 'SHA256SUMS.txt'), [string[]]$lines, [Text.Encoding]::ASCII)
       - name: Upload unsigned qualification builds
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: VeylRoute-Windows-v3.0.1-H6-unsigned
           path: artifacts/*

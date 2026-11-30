@@ -48,10 +48,14 @@ class PolicyProxyUdpTest {
                 PolicyProxy(upstream.localPort,NetworkPolicy(DnsMode.CLOUDFLARE,emptySet())).use { proxy ->
                     val held=mutableListOf<Socket>()
                     try {
-                        repeat(8) { val (socket,reply)=request(proxy,3);held.add(socket);assertEquals(0,reply) }
+                        repeat(PolicyProxy.UDP_SLOTS) { val (socket,reply)=request(proxy,3);held.add(socket);assertEquals(0,reply) }
                         request(proxy,3).let { (socket,reply)->socket.use { assertEquals(1,reply) } }
+                        // Held UDP associations no longer occupy handshake capacity, so TCP still works.
                         request(proxy,1).let { (socket,reply)->socket.use { assertEquals(0,reply) } }
                         assertTrue(served.get(4,java.util.concurrent.TimeUnit.SECONDS))
+                        // Associations that never carry a DNS query are closed and free their slot.
+                        Thread.sleep(PolicyProxy.UDP_IDLE_NO_DNS_NANOS / 1_000_000L + 1500L)
+                        request(proxy,3).let { (socket,reply)->socket.use { assertEquals(0,reply) } }
                     } finally { held.forEach { it.close() } }
                 }
                 PolicyProxy(upstream.localPort,NetworkPolicy(DnsMode.MAPPED,emptySet())).use { proxy ->

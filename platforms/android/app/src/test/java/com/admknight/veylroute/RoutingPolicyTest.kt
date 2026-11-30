@@ -13,7 +13,6 @@ class RoutingPolicyTest {
     }
     @Test fun neverTreatDevelopmentAsQualified() {
         assertFalse(RoutingPolicy.VPN_QUALIFIED)
-        assertFalse(RoutingPolicy.UPDATES_ENABLED)
     }
     @Test fun normalizeCountriesAndRejectConfigInjection() {
         assertEquals(setOf("US", "DE"), RoutingPolicy.countries("us, DE us"))

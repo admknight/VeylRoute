@@ -68,13 +68,12 @@ object ControlChecks {
     fun androidUpdate(context: Context): Update {
         val guard = { VerifiedUpdate.eligible(context) }
         guard()
-        val repo = UpdatePolicy.repositories.firstNotNullOfOrNull { candidate ->
-            runCatching {
-                val metadata = JSONObject(httpsJson("https://api.github.com/repos/$candidate",guard))
-                UpdatePolicy.trustedRepository(metadata.getLong("id"), metadata.getString("full_name"))
-            }.getOrNull()
-        } ?: error("Official repository identity unavailable")
-        val releases = JSONArray(httpsJson("https://api.github.com/repos/$repo/releases?per_page=100",guard))
+        // Look the repository up by its permanent ID, so any future rename keeps updates working.
+        val repo = runCatching {
+            val metadata = JSONObject(httpsJson(UpdatePolicy.repositoryApi(),guard))
+            UpdatePolicy.trustedRepository(metadata.getLong("id"), metadata.getString("full_name"))
+        }.getOrElse { error("Official repository identity unavailable") }
+        val releases = JSONArray(httpsJson(UpdatePolicy.releasesApi(),guard))
         val candidates = (0 until releases.length()).map { releases.getJSONObject(it) }.filter {
             !it.optBoolean("draft") && !it.optBoolean("prerelease") &&
                 Regex("android-v[0-9]+\\.[0-9]+\\.[0-9]+").matches(it.optString("tag_name")) &&
