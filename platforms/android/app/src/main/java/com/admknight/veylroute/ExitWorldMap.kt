@@ -12,7 +12,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -51,9 +55,38 @@ private fun loadWorldMap(context: Context): List<ExitMapPolygon> {
     }
 }
 
-@Composable private fun MapLegend(color: Color, label: String) {
+/**
+ * Fixed map colours, never taken from the theme or wallpaper, so the three states stay
+ * distinct for everyone: they differ in lightness as well as hue, and "no exits" is striped.
+ */
+internal class MapPalette(dark: Boolean) {
+    val ocean = Color(if (dark) 0xFF08111B else 0xFFE6F1FA)
+    val land = Color(if (dark) 0xFF343E4B else 0xFF8E99A5)
+    val available = Color(if (dark) 0xFF237A52 else 0xFF7ED6A8)
+    val unavailable = Color(if (dark) 0xFF141920 else 0xFFF7F8FA)
+    val stripe = Color(if (dark) 0xFF6B7684 else 0xFF8C96A1)
+    val selected = Color(if (dark) 0xFF9AD8FF else 0xFF0A3F99)
+    val border = Color(if (dark) 0xFF08111B else 0xFFFFFFFF)
+    val focus = Color(0xFFFFC857)
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.stripes(path: Path, color: Color, gap: Float) {
+    val b = path.getBounds()
+    clipPath(path) {
+        var x = b.left - b.height
+        while (x < b.right) {
+            drawLine(color, Offset(x, b.bottom), Offset(x + b.height, b.top), strokeWidth = gap / 4f)
+            x += gap
+        }
+    }
+}
+
+@Composable private fun MapLegend(color: Color, label: String, striped: Color? = null) {
     Row(horizontalArrangement=Arrangement.spacedBy(6.dp), verticalAlignment=Alignment.CenterVertically) {
-        Box(Modifier.size(12.dp).background(color, MaterialTheme.shapes.extraSmall))
+        Canvas(Modifier.size(14.dp).clip(MaterialTheme.shapes.extraSmall)) {
+            drawRect(color)
+            if (striped != null) stripes(Path().apply { addRect(Rect(Offset.Zero, size)) }, striped, size.width / 2.5f)
+        }
         Text(label, style=MaterialTheme.typography.bodySmall)
     }
 }
@@ -70,12 +103,13 @@ private fun loadWorldMap(context: Context): List<ExitMapPolygon> {
     var viewport by remember { mutableStateOf(ExitMapViewport.centered()) }
     val currentViewport by rememberUpdatedState(viewport)
     val scheme=MaterialTheme.colorScheme
-    val land=scheme.surfaceContainerHighest
-    val available=scheme.secondaryContainer
-    val unavailable=scheme.surfaceContainerLow
-    val ocean=scheme.surfaceContainerLowest
-    val selectedColor=scheme.primary
-    val border=scheme.outlineVariant
+    val palette=MapPalette(scheme.background.luminance() < 0.5f)
+    val land=palette.land
+    val available=palette.available
+    val unavailable=palette.unavailable
+    val ocean=palette.ocean
+    val selectedColor=palette.selected
+    val border=palette.border
     Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(8.dp)) {
         val shapes=polygons
         if (shapes == null) {
@@ -127,8 +161,9 @@ private fun loadWorldMap(context: Context): List<ExitMapPolygon> {
                             else -> unavailable
                         }
                         drawPath(path,color)
-                        drawPath(path,if(polygon.iso==focus) selectedColor else border,
-                            style=Stroke(width=if(polygon.iso==focus) 2.dp.toPx() else 0.5.dp.toPx()))
+                        if (color == unavailable) stripes(path, palette.stripe, 5.dp.toPx())
+                        drawPath(path,if(polygon.iso==focus) palette.focus else border,
+                            style=Stroke(width=if(polygon.iso==focus) 2.5.dp.toPx() else 0.5.dp.toPx()))
                     }
                 }
                 Row(Modifier.align(Alignment.BottomEnd).padding(6.dp), horizontalArrangement=Arrangement.spacedBy(4.dp)) {
@@ -139,7 +174,7 @@ private fun loadWorldMap(context: Context): List<ExitMapPolygon> {
             }
             FlowRow(horizontalArrangement=Arrangement.spacedBy(14.dp), verticalArrangement=Arrangement.spacedBy(4.dp)) {
                 MapLegend(selectedColor,"Selected")
-                if(freshCounts!=null) { MapLegend(available,"Has exits"); MapLegend(unavailable,"No exits listed") }
+                if(freshCounts!=null) { MapLegend(available,"Has exits"); MapLegend(unavailable,"No exits listed", palette.stripe) }
             }
             val code=focus
             if(code!=null) {

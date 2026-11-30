@@ -154,6 +154,7 @@ class MainActivity : ComponentActivity() {
         var bridgeMessage by remember(settingsRevision) { mutableStateOf(if (loadedBridge.isFailure) "Saved bridge settings could not be opened. Re-enter and save them." else "") }
         var bridgeDirty by remember(settingsRevision) { mutableStateOf(loadedBridge.isFailure) }
         var countrySearch by remember { mutableStateOf("") }
+        var showUnavailable by rememberSaveable { mutableStateOf(false) }
         var appSearch by remember { mutableStateOf("") }
         var exitError by remember { mutableStateOf<String?>(null) }
         val countries = remember { Locale.getISOCountries().map { code -> code to Locale("", code).getDisplayCountry(Locale.getDefault()) }.sortedBy { it.second.lowercase(Locale.ROOT) } }
@@ -378,7 +379,11 @@ class MainActivity : ComponentActivity() {
                                 }) { Text("Check exits") }
                             }
                             if (availability?.fresh(availabilityClock) == false) Text("Relay list is out of date. Check exits again.", color = accentColor, style = MaterialTheme.typography.bodySmall)
-                            val filtered = countries.filter { (code, name) -> name.contains(countrySearch, ignoreCase = true) || code.contains(countrySearch, ignoreCase = true) }
+                            val freshCheck = availability?.takeIf { it.fresh(availabilityClock) }
+                            val matching = countries.filter { (code, name) -> name.contains(countrySearch, ignoreCase = true) || code.contains(countrySearch, ignoreCase = true) }
+                            // After a fresh check, countries with no listed exits are hidden (selected ones always stay visible).
+                            val hidden = if (freshCheck == null || showUnavailable) 0 else matching.count { (code, _) -> code !in selected && freshCheck.count(code, availabilityClock) == 0 }
+                            val filtered = matching.filter { (code, _) -> freshCheck == null || showUnavailable || code in selected || freshCheck.count(code, availabilityClock) != 0 }
                                 .sortedByDescending { it.first in selected }
                             val autoRow: @Composable () -> Unit = {
                                 Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).selectable(selected = selected.isEmpty(), enabled = !status.active, role = Role.RadioButton,
@@ -391,8 +396,13 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                             ListGroup(null, listOf(autoRow))
-                            Text(if (selected.isEmpty()) "ALL COUNTRIES" else "SELECTED FIRST \u00b7 ${selected.size} CHOSEN", style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold, color = mutedColor, modifier = Modifier.padding(start = 4.dp, top = 4.dp))
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text(when { freshCheck != null && !showUnavailable -> "COUNTRIES WITH EXITS"; selected.isEmpty() -> "ALL COUNTRIES"; else -> "SELECTED FIRST \u00b7 ${selected.size} CHOSEN" },
+                                    style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = mutedColor, modifier = Modifier.weight(1f).padding(start = 4.dp, top = 4.dp))
+                                if (freshCheck != null && (showUnavailable || hidden > 0)) TextButton(onClick = { showUnavailable = !showUnavailable }) {
+                                    Text(if (showUnavailable) "Hide countries without exits" else "Show all ($hidden hidden)")
+                                }
+                            }
                             LazyColumn(Modifier.fillMaxWidth().height(listHeight)) {
                                 items(filtered, key = { it.first }) { (code, name) ->
                                     val enabled = !status.active && (code in selected || availability?.count(code, availabilityClock) != 0)
