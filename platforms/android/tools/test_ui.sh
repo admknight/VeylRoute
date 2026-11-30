@@ -15,6 +15,20 @@ printf 'no\n' | "$avdm" create avd --force --name veylroute-ui --package "$image
 mkdir -p platforms/android/ui-evidence
 evidence="$PWD/platforms/android/ui-evidence"
 emu_bin="$sdk/emulator/emulator"
+# Even with -no-audio, the emulator executable links PulseAudio at load time.
+# Install the runner-side runtime dependency before invoking the emulator.
+if ! ldconfig -p | grep -F 'libpulse.so.0' >/dev/null; then
+  sudo apt-get update -qq
+  sudo apt-get install -y --no-install-recommends libpulse0
+fi
+ldconfig -p | grep -F 'libpulse.so.0'
+qemu="$sdk/emulator/qemu/linux-x86_64/qemu-system-x86_64"
+test -x "$qemu"
+ldd "$qemu" | tee "$evidence/emulator-runtime-libraries.txt"
+if grep -F 'not found' "$evidence/emulator-runtime-libraries.txt"; then
+  echo "::error::Android emulator has unresolved runtime libraries."
+  exit 1
+fi
 "$emu_bin" -version
 "$emu_bin" -accel-check
 df -h "$HOME" "$sdk"
