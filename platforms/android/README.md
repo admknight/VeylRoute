@@ -1,4 +1,14 @@
-# VeylRoute Android 0.1.0-dev (foundation)
+# VeylRoute Nexus — Android
+
+**Current public release: [1.0.0](https://github.com/admknight/VeylRoute/releases/tag/android-v1.0.0)** · [Download signed APK](https://github.com/admknight/VeylRoute/releases/download/android-v1.0.0/VeylRoute-Nexus-Android-1.0.0.apk) · [SHA-256 checksum](https://github.com/admknight/VeylRoute/releases/download/android-v1.0.0/SHA256SUMS-Android.txt).
+
+Android 10+ (ARM64, ARMv7, x86-64). The complete Android implementation and current documentation live on the independent [develop/android branch](https://github.com/admknight/VeylRoute/blob/develop/android/platforms/android/README.md); the exact release source is [android-v1.0.0](https://github.com/admknight/VeylRoute/tree/android-v1.0.0/platforms/android). Build, signing and release publication passed [GitHub CI](https://github.com/admknight/VeylRoute/actions/runs/46353801623). Device privacy, recovery and actual network behavior remain unverified. Do not rely on the app for sensitive activity.
+
+---
+
+## Historical foundation on main (0.1.0-dev)
+
+The text below describes the historical source snapshot on this branch, not the capabilities of the publicly released APK.
 
 **Status: Android GUI developer foundation only. NOT a VPN, Tor client, or privacy-protection application.**
 
