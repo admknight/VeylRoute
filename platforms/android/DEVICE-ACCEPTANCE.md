@@ -59,3 +59,8 @@ These are target-device acceptance cases, not tests already executed.
 ## Version presentation acceptance
 
 Verify Android package versionName and the header, About and Updates screens show 1.0.0 without an RC suffix or internal build code. Test status remains visible for unqualified builds; seven-tap Nexus unlock remains available on the version card. Confirm candidate/stable upgrade ordering and existing verified-update gates. No public release is implied by a plain version name.
+
+
+## Nexus qualification update
+
+Use current build 10017, versionName 1.0.0, VeylRoute Nexus launcher, dashboard, About, notification and tile labels. Confirm exact stable asset discovery and rejection of debug and qualification assets. Follow SIGNING.md for the current two-secret owner verification procedure. Earlier build numbers above are historical. All previous device, routing, failure and privacy acceptance requirements remain mandatory.

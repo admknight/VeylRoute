@@ -167,7 +167,7 @@ class MainActivity : ComponentActivity() {
                                 connect = { consentNotice = true }, stop = { stopNotice = true }, newCircuit = { command(VeylVpnService.NEW_CIRCUIT) }, navigate = { page = it }, windowHeight = windowHeight)
                         }
                         Page.PRIVACY -> {
-                            InfoCard("How apps connect", "Apps included in VeylRoute are intended to use Tor. Excluded apps and VeylRoute engine traffic use the normal network. Privacy and recovery still need device testing.")
+                            InfoCard("How apps connect", "Apps included in VeylRoute Nexus are intended to use Tor. Excluded apps and VeylRoute Nexus engine traffic use the normal network. Privacy and recovery still need device testing.")
                             SettingsLink("App routing", if (routingMode == RoutingPolicy.SELECTED_APPS) "${torApps.size} selected applications" else "System-wide · ${bypass.size} app exceptions") { page = Page.APPS }
                             SettingsLink("DNS & website rules", dnsMode.title) { page = Page.NETWORK }
                             SettingsLink("Diagnostics and leak-test status", SessionState.probe.value) { page = Page.HEALTH }
@@ -244,7 +244,7 @@ class MainActivity : ComponentActivity() {
                                 prefs.edit().putStringSet(selectionKey, value).apply()
                             }
                             Text(if (selectedOnly) "Only checked apps are captured by the VPN. Other apps use normal connectivity." else "Checked apps bypass Tor and use normal connectivity.", color = mutedColor)
-                            Text("VeylRoute itself is excluded for Tor transport. Only launcher-visible apps are listed. Changes apply on next start.", color = mutedColor)
+                            Text("VeylRoute Nexus itself is excluded for Tor transport. Only launcher-visible apps are listed. Changes apply on next start.", color = mutedColor)
                             val apps = remember {
                                 val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
                                 packageManager.queryIntentActivities(launcher, 0)
@@ -349,13 +349,13 @@ class MainActivity : ComponentActivity() {
                             Spacer(Modifier.height(16.dp))
                             ActivityLog(SessionState.events.value) {
                                 val clipboard = getSystemService(android.content.ClipboardManager::class.java)
-                                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("VeylRoute diagnostics", SessionState.events.value.joinToString("\n")))
+                                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("VeylRoute Nexus diagnostics", SessionState.events.value.joinToString("\n")))
                             }
                         }
                         Page.SETTINGS -> {
                             var advanced by rememberSaveable { mutableStateOf(false) }
                             var haptics by remember { mutableStateOf(prefs.getBoolean(HAPTICS_PREF, true)) }
-                            SettingsLink("Appearance", appearance.title + if (VeylThemePolicy.useWallpaper(android.os.Build.VERSION.SDK_INT, wallpaperColors)) " · Wallpaper colors" else " · VeylRoute colors") { page = Page.APPEARANCE }
+                            SettingsLink("Appearance", appearance.title + if (VeylThemePolicy.useWallpaper(android.os.Build.VERSION.SDK_INT, wallpaperColors)) " · Wallpaper colors" else " · VeylRoute Nexus colors") { page = Page.APPEARANCE }
                             SettingsLink("Connection methods", BridgePolicy.label(bridgeMode)) { page = Page.BRIDGES }
                             SettingsLink("Connection profiles", "Save, restore and export settings") { page = Page.PROFILES }
                             OutlinedButton(onClick = { advanced = !advanced }, modifier = Modifier.fillMaxWidth()) { Text(if (advanced) "Hide advanced connection settings" else "Advanced connection settings") }
@@ -388,8 +388,8 @@ class MainActivity : ComponentActivity() {
                             SettingsLink("Setup guide", "First connection and bridge help") { page = Page.HELP }
                             SettingsLink("About", "Version, license and support") { page = Page.ABOUT }
                             OutlinedButton(onClick = { runCatching { startActivity(Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) } }, modifier = Modifier.fillMaxWidth()) { Text("Android battery settings") }
-                            Text("If Android interrupts background routing, review battery restrictions for VeylRoute. The app does not change system battery policy automatically.", color = mutedColor)
-                            InfoCard("Quick Settings", "Edit Android Quick Settings and add VeylRoute. The tile opens the same connect or stop confirmation and reflects the reported VPN state.")
+                            Text("If Android interrupts background routing, review battery restrictions for VeylRoute Nexus. The app does not change system battery policy automatically.", color = mutedColor)
+                            InfoCard("Quick Settings", "Edit Android Quick Settings and add VeylRoute Nexus. The tile opens the same connect or stop confirmation and reflects the reported VPN state.")
                         }
                         Page.APPEARANCE -> AppearanceScreen(appearance, wallpaperColors,
                             onAppearance = { mode -> appearance = mode; prefs.edit().putString(ConnectionSettings.APPEARANCE, mode.name).apply() },
@@ -483,7 +483,7 @@ class MainActivity : ComponentActivity() {
                             OutlinedCard(onClick = { if (unlock.tap(android.os.SystemClock.elapsedRealtime())) nexus = true },
                                 modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large) {
                                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text("VeylRoute for Android", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+                                    Text("VeylRoute Nexus for Android", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
                                     Text("Version ${BuildConfig.VERSION_NAME}")
                                     Text("Adam Knight (@admknight)")
                                 }
@@ -502,12 +502,12 @@ class MainActivity : ComponentActivity() {
 
             }
             }
-            if (firstRun) AlertDialog(onDismissRequest = { firstRun = false; prefs.edit().putBoolean("setup_guide_seen", true).apply() }, title = { Text("Welcome to VeylRoute") },
+            if (firstRun) AlertDialog(onDismissRequest = { firstRun = false; prefs.edit().putBoolean("setup_guide_seen", true).apply() }, title = { Text("Welcome to VeylRoute Nexus") },
                 text = { Text(if (BuildConfig.QUALIFIED_RELEASE) "Tap Connect to get started. Automatic is recommended for most users. Android will ask you to allow the VPN connection. You can change locations and privacy preferences later." else "Welcome! Tap Connect to try the automatic connection method, or open the setup guide for help. This is a test build; do not rely on it for privacy.") },
                 confirmButton = { TextButton(onClick = { firstRun = false; prefs.edit().putBoolean("setup_guide_seen", true).apply(); page = Page.HOME }) { Text("Get started") } },
                 dismissButton = { TextButton(onClick = { firstRun = false; prefs.edit().putBoolean("setup_guide_seen", true).apply(); page = Page.HELP }) { Text("Setup guide") } })
-            if (consentNotice) AlertDialog(onDismissRequest = { consentNotice = false }, title = { Text(if (BuildConfig.QUALIFIED_RELEASE) "Connect to VeylRoute?" else "Start test connection?") },
-                text = { Text(if (BuildConfig.QUALIFIED_RELEASE) "Android may ask permission to create a VPN connection. Selected routing rules apply; excluded apps and the VeylRoute engine use normal networking. If the connection fails, routed apps may be unable to access the internet." else "Android may ask you to allow the VPN connection. This is an unqualified test build; do not rely on it for privacy. Routed apps may lose connectivity. Excluded apps and VeylRoute engine traffic use the normal network. Continue only for controlled testing.") },
+            if (consentNotice) AlertDialog(onDismissRequest = { consentNotice = false }, title = { Text(if (BuildConfig.QUALIFIED_RELEASE) "Connect to VeylRoute Nexus?" else "Start test connection?") },
+                text = { Text(if (BuildConfig.QUALIFIED_RELEASE) "Android may ask permission to create a VPN connection. Selected routing rules apply; excluded apps and the VeylRoute Nexus engine use normal networking. If the connection fails, routed apps may be unable to access the internet." else "Android may ask you to allow the VPN connection. This is an unqualified test build; do not rely on it for privacy. Routed apps may lose connectivity. Excluded apps and VeylRoute Nexus engine traffic use the normal network. Continue only for controlled testing.") },
                 confirmButton = { TextButton(enabled = cannotConnect == null && !status.active, onClick = { consentNotice = false; connect() }) { Text(if (BuildConfig.QUALIFIED_RELEASE) "Connect" else "Start test") } },
                 dismissButton = { TextButton(onClick = { consentNotice = false }) { Text("Cancel") } })
             if (stopNotice) AlertDialog(onDismissRequest = { stopNotice = false }, title = { Text("Stop VPN?") },

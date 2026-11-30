@@ -117,7 +117,7 @@ class VeylVpnService : VpnService() {
         }
         try {
             val nm = getSystemService(NotificationManager::class.java)
-            nm.createNotificationChannel(NotificationChannel(CHANNEL, "VeylRoute connection", NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) })
+            nm.createNotificationChannel(NotificationChannel(CHANNEL, "VeylRoute Nexus connection", NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) })
             val n = notification(Phase.STARTING, "Preparing your connection", 0)
             if (Build.VERSION.SDK_INT >= 34) {
                 startForeground(NOTIFICATION, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED)
@@ -134,7 +134,7 @@ class VeylVpnService : VpnService() {
             // Never silently rewrite the user routing policy for lockdown.
             check(!isLockdownEnabled || (mode == RoutingPolicy.SYSTEM_WIDE && packages.isEmpty() && networkPolicy.bypass.isEmpty())) { "Lockdown requires system-wide routing without direct exceptions" }
             // Establish capture before Tor bootstrap; do not call allowBypass().
-            val builder = Builder().setSession("VeylRoute development VPN").setMtu(RoutingPolicy.MTU)
+            val builder = Builder().setSession("VeylRoute Nexus VPN").setMtu(RoutingPolicy.MTU)
                 .addAddress(RoutingPolicy.TUN_IPV4, 24).addRoute("0.0.0.0", 0)
                 .addAddress(RoutingPolicy.TUN_IPV6, 64).addRoute("::", 0)
                 .addDnsServer(RoutingPolicy.DNS_IPV4)
@@ -552,7 +552,7 @@ class VeylVpnService : VpnService() {
     private fun stopSession() {
         if (!stopping.compareAndSet(false, true)) return
         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(SESSION_REQUESTED, false).commit()
-        publish(Phase.STOPPING, "Disconnecting VeylRoute.")
+        publish(Phase.STOPPING, "Disconnecting VeylRoute Nexus.")
         watcher?.close(); watcher = null
         worker.shutdownNow()
         probes.shutdownNow()
@@ -639,11 +639,11 @@ class VeylVpnService : VpnService() {
         val ready = phase == Phase.TEST_ROUTING && forwarding && !stopping.get() && engine?.faulted == false && startupFailure == null
         val displayedPhase = if (phase == Phase.TEST_ROUTING && !ready) Phase.BLOCKED else phase
         val title = when (displayedPhase) {
-            Phase.STARTING -> if (recovery.restarts > 0) "VeylRoute · Reconnecting" else "VeylRoute · Connecting"
-            Phase.TEST_ROUTING -> if (torExitConfirmed) "VeylRoute · Connected to Tor" else "VeylRoute · Tor connection ready"
-            Phase.BLOCKED -> "VeylRoute · Connection interrupted"
-            Phase.STOPPING -> "VeylRoute · Disconnecting"
-            else -> "VeylRoute"
+            Phase.STARTING -> if (recovery.restarts > 0) "VeylRoute Nexus · Reconnecting" else "VeylRoute Nexus · Connecting"
+            Phase.TEST_ROUTING -> if (torExitConfirmed) "VeylRoute Nexus · Connected to Tor" else "VeylRoute Nexus · Tor connection ready"
+            Phase.BLOCKED -> "VeylRoute Nexus · Connection interrupted"
+            Phase.STOPPING -> "VeylRoute Nexus · Disconnecting"
+            else -> "VeylRoute Nexus"
         }
         val displayMessage = if (phase == Phase.TEST_ROUTING && !ready) "Connection interrupted. Checking engine status." else message
         val summary = if (ready && torExitConfirmed) confirmedExitIp?.let { "Tor exit: $it" } ?: "Tor exit confirmed" else displayMessage

@@ -37,10 +37,10 @@ internal enum class Page(val title: String, val tab: RootTab) {
     BackHandler(enabled = page != page.parent()) { navigate(page.parent()) }
     Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         if (page != page.parent()) TextButton(onClick = { navigate(page.parent()) }) { Text("Back") }
-        else Image(painterResource(R.drawable.veylroute_mark), "VeylRoute logo", Modifier.size(40.dp))
+        else Image(painterResource(R.drawable.veylroute_mark), "VeylRoute Nexus logo", Modifier.size(40.dp))
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
-            Text("VeylRoute", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text("VeylRoute Nexus", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             Text("Version ${BuildConfig.VERSION_NAME}", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
         }
 

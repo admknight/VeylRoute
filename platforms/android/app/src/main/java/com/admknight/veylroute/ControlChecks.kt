@@ -74,7 +74,7 @@ object ControlChecks {
         val latest = candidates.firstOrNull() ?: return Update("No stable Android release is published.", null)
         val tag = latest.getString("tag_name")
         if (BuildConfig.QUALIFIED_RELEASE && UpdatePolicy.compare(UpdatePolicy.version(tag),UpdatePolicy.version(BuildConfig.VERSION_NAME)) <= 0) return Update("Already on the latest Android release.",null)
-        val name = "VeylRoute-Android-${tag.removePrefix("android-v")}-GitHub.apk"
+        val name = UpdatePolicy.assetName(tag)
         val assets = latest.getJSONArray("assets")
         val list = (0 until assets.length()).map { assets.getJSONObject(it) }
         val apk = list.singleOrNull { it.optString("name") == name }

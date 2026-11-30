@@ -99,3 +99,8 @@ Owner-approved additions: adaptive connection/recovery ring respecting system an
 ## User-facing version policy
 
 Use conventional major.minor.patch versions, beginning with 1.0.0, in the Android package and normal interface. Test status remains a separate disclosure, not a suffix to the version name. Internal version codes must increase across successive installable builds: current debug 10014, qualification 10015, reserved stable 10016 or higher. Debug and qualification APK filenames explicitly identify their status. The public stable tag/asset convention and existing checksum, version-code, signer, consent and qualification gates remain unchanged. This naming change does not qualify or publish the app.
+
+
+## Nexus release integration (current policy)
+
+Android display branding is VeylRoute Nexus; package, logo, public identity and routing architecture are unchanged. All builds report 1.0.0. Debug 10016, non-debuggable qualification 10017, stable reserved 10018 or higher. Stable tag: `android-v1.0.0`; exact GitHub APK name: `VeylRoute-Nexus-Android-1.0.0.apk`; checksum manifest: `SHA256SUMS-Android.txt`. The updater rejects debug/qualification assets and retains existing signer, version and digest checks. The two-secret protected manual signing procedure in SIGNING.md supersedes older secret and bundle-passphrase instructions. Compilation, production signing, independent owner certificate comparison and device acceptance must be confirmed; no public release is implied by this integration.

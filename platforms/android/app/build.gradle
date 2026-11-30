@@ -24,7 +24,7 @@ android {
         minSdk 29
         targetSdk 36
         // Android upgrade ordering is independent of the user-facing version.
-        versionCode qualifiedRelease ? 10016 : (qualificationCandidate ? 10015 : 10014)
+        versionCode qualifiedRelease ? 10018 : (qualificationCandidate ? 10017 : 10016)
         versionName '1.0.0'
         buildConfigField 'boolean', 'QUALIFIED_RELEASE', 'false'
         buildConfigField 'boolean', 'QUALIFICATION_CANDIDATE', 'false'

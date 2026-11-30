@@ -65,15 +65,15 @@ jobs:
               unzip -Z1 "$apk" | grep -Fx "lib/$abi/libgojni.so"
             done
             python3 -c 'import sys,zipfile,hashlib; z=zipfile.ZipFile(sys.argv[1]); expected={"geoip":(9895356,"268ae8a544cd6175f2a8aa5501bcbe191ec47562"),"geoip6":(16342488,"8771aa3058e386d645113da537a394231e5a191b")}; assert all(len(d:=z.read("assets/tor-geoip/"+n))==s and hashlib.sha1(("blob %d\x00"%s).encode()+d).hexdigest()==h for n,(s,h) in expected.items())' "$apk"
-            cp "$apk" "VeylRoute-Android-1.0.0-$flavor-debug.apk"
+            cp "$apk" "VeylRoute-Nexus-Android-1.0.0-$flavor-debug.apk"
           done
           grep -F 'variant.enable = false' platforms/android/app/build.gradle
-          sha256sum VeylRoute-Android-1.0.0-*-debug.apk > SHA256SUMS-Android-dev.txt
+          sha256sum VeylRoute-Nexus-Android-1.0.0-*-debug.apk > SHA256SUMS-Android-dev.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: VeylRoute-Android-1.0.0-development-only
+          name: VeylRoute-Nexus-Android-1.0.0-development-only
           path: |
-            VeylRoute-Android-1.0.0-*-debug.apk
+            VeylRoute-Nexus-Android-1.0.0-*-debug.apk
             SHA256SUMS-Android-dev.txt
           if-no-files-found: error
 
@@ -93,8 +93,9 @@ jobs:
           aapt2="$(find "$sdk/build-tools" -type f -name aapt2 | sort -V | tail -n 1)"
           "$aapt2" dump badging "$apk" > candidate-badging.txt
           grep -F "package: name='com.admknight.veylroute'" candidate-badging.txt
-          grep -F "versionCode='10015'" candidate-badging.txt
+          grep -F "versionCode='10017'" candidate-badging.txt
           grep -F "versionName='1.0.0'" candidate-badging.txt
+          grep -Fx "application-label:'VeylRoute Nexus'" candidate-badging.txt
           if grep -q '^application-debuggable' candidate-badging.txt; then echo "::error::Candidate is debuggable"; exit 1; fi
           for abi in arm64-v8a armeabi-v7a x86_64; do
             for lib in libtor.so libhev-socks5-tunnel.so libgojni.so; do unzip -Z1 "$apk" | grep -Fx "lib/$abi/$lib"; done
@@ -130,7 +131,7 @@ jobs:
           print('Packaged manifest: isolated private native engine, protected VPN owner, notification permission verified.')
           PY
           mkdir -p unsigned-candidate
-          cp "$apk" unsigned-candidate/VeylRoute-Android-1.0.0-qualification-unsigned.apk
+          cp "$apk" unsigned-candidate/VeylRoute-Nexus-Android-1.0.0-qualification-unsigned.apk
           (cd unsigned-candidate && sha256sum *.apk > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         if: github.repository == 'admknight/VeylRoute' && github.ref == 'refs/heads/develop/android' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
@@ -151,20 +152,12 @@ jobs:
     steps:
       - name: Require owner-provisioned production credentials
         env:
-          KEYSTORE_B64: ${{ secrets.VEYLROUTE_PROD_KEYSTORE_B64 }}
-          STORE_PASSWORD: ${{ secrets.VEYLROUTE_PROD_STORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.VEYLROUTE_PROD_KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.VEYLROUTE_PROD_KEY_PASSWORD }}
-          BUNDLE_PASSWORD: ${{ secrets.VEYLROUTE_RC_BUNDLE_PASSWORD }}
-          EXPECTED_SHA256: ${{ vars.VEYLROUTE_PROD_CERT_SHA256 }}
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         shell: bash
         run: |
           set -euo pipefail
-          [[ -n "$KEYSTORE_B64" && -n "$STORE_PASSWORD" && -n "$KEY_ALIAS" && -n "$KEY_PASSWORD" && -n "$BUNDLE_PASSWORD" && -n "$EXPECTED_SHA256" ]] || { echo "::error::Owner production-signing environment is not fully provisioned."; exit 1; }
-          expected="$(printf '%s' "$EXPECTED_SHA256" | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')"
-          [[ "$expected" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::Invalid production certificate fingerprint."; exit 1; }
-          [[ "$expected" != "d3ea16a8731235a6d6cce3551f061126e9ca9fbec3251d1d6754ac179e75c3ec" ]] || { echo "::error::Retired development signing certificate is prohibited."; exit 1; }
-          [[ "${#BUNDLE_PASSWORD}" -ge 20 ]] || { echo "::error::Use a strong, separate bundle passphrase of at least 20 characters."; exit 1; }
+          [[ -n "$KEYSTORE_B64" && -n "$STORE_PASSWORD" ]] || { echo "::error::Owner production-signing environment is not fully provisioned."; exit 1; }
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -175,12 +168,9 @@ jobs:
           path: unsigned-input
       - name: Sign non-debuggable candidate and encrypt owner-only bundle
         env:
-          KEYSTORE_B64: ${{ secrets.VEYLROUTE_PROD_KEYSTORE_B64 }}
-          STORE_PASSWORD: ${{ secrets.VEYLROUTE_PROD_STORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.VEYLROUTE_PROD_KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.VEYLROUTE_PROD_KEY_PASSWORD }}
-          BUNDLE_PASSWORD: ${{ secrets.VEYLROUTE_RC_BUNDLE_PASSWORD }}
-          EXPECTED_SHA256: ${{ vars.VEYLROUTE_PROD_CERT_SHA256 }}
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          OWNER_CERT_SHA256: ${{ vars.VEYLROUTE_PROD_CERT_SHA256 }}
         shell: bash
         run: |
           set -euo pipefail
@@ -189,36 +179,47 @@ jobs:
           trap 'rm -rf "$work"' EXIT
           printf '%s' "$KEYSTORE_B64" | base64 --decode > "$work/production.p12"
           unset KEYSTORE_B64
+          test -s "$work/production.p12"
+          # PKCS12 uses one password; verify the owner-selected alias and reject the retired certificate.
+          keytool -exportcert -storetype PKCS12 -keystore "$work/production.p12" -alias veylroute-production -storepass:env STORE_PASSWORD -file "$work/production.der"
+          expected="$(sha256sum "$work/production.der" | cut -d' ' -f1)"
+          [[ "$expected" =~ ^[0-9a-f]{64}$ && "$expected" != "d3ea16a8731235a6d6cce3551f061126e9ca9fbec3251d1d6754ac179e75c3ec" ]] || { echo "::error::Invalid or retired signing certificate."; exit 1; }
+          if [[ -n "$OWNER_CERT_SHA256" ]]; then
+            pinned="$(printf '%s' "$OWNER_CERT_SHA256" | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')"
+            [[ "$pinned" == "$expected" ]] || { echo "::error::Owner-pinned certificate mismatch."; exit 1; }
+          fi
+          # Use the exact original PKCS12 bytes to derive a separate high-entropy bundle passphrase.
+          # Never write this value to a log, output, artifact or environment export.
+          { printf '%s\n' 'VeylRoute-Nexus-qualification-bundle-v1'; cat "$work/production.p12"; } | sha256sum | cut -d' ' -f1 > "$work/bundle.pass"
           sdk="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
           signer="$(find "$sdk/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           aapt2="$(dirname "$signer")/aapt2"
           test -x "$signer" && test -x "$aapt2"
-          input="unsigned-input/VeylRoute-Android-1.0.0-qualification-unsigned.apk"
+          input="unsigned-input/VeylRoute-Nexus-Android-1.0.0-qualification-unsigned.apk"
           (cd unsigned-input && sha256sum -c SHA256SUMS.txt)
           "$aapt2" dump badging "$input" > "$work/input.txt"
           if grep -q '^application-debuggable' "$work/input.txt"; then exit 1; fi
           mkdir "$work/payload"
-          output="$work/payload/VeylRoute-Android-1.0.0-qualification-GitHub.apk"
-          "$signer" sign --ks "$work/production.p12" --ks-type PKCS12 --ks-key-alias "$KEY_ALIAS" \
-            --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD --v1-signing-enabled false \
+          output="$work/payload/VeylRoute-Nexus-Android-1.0.0-qualification-GitHub.apk"
+          "$signer" sign --ks "$work/production.p12" --ks-type PKCS12 --ks-key-alias veylroute-production \
+            --ks-pass env:STORE_PASSWORD --key-pass env:STORE_PASSWORD --v1-signing-enabled false \
             --v2-signing-enabled true --v3-signing-enabled true --out "$output" "$input"
-          unset STORE_PASSWORD KEY_PASSWORD KEY_ALIAS
+          unset STORE_PASSWORD
           "$signer" verify --verbose --print-certs --min-sdk-version 29 "$output" > "$work/signer.txt"
           mapfile -t digests < <(sed -nE 's/^Signer #[0-9]+ certificate SHA-256 digest: ([0-9a-fA-F]+)$/\1/p' "$work/signer.txt")
-          expected="$(printf '%s' "$EXPECTED_SHA256" | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')"
           [[ "${#digests[@]}" -eq 1 && "${digests[0],,}" == "$expected" ]] || { echo "::error::Signing certificate mismatch"; exit 1; }
           "$aapt2" dump badging "$output" > "$work/output.txt"
           before="$(grep '^package:' "$work/input.txt")"
           after="$(grep '^package:' "$work/output.txt")"
-          [[ "$before" == "$after" && "$after" == *"name='com.admknight.veylroute'"* && "$after" == *"versionCode='10015'"* && "$after" == *"versionName='1.0.0'"* ]] || exit 1
+          [[ "$before" == "$after" && "$after" == *"name='com.admknight.veylroute'"* && "$after" == *"versionCode='10017'"* && "$after" == *"versionName='1.0.0'"* ]] || exit 1
           if grep -q '^application-debuggable' "$work/output.txt"; then exit 1; fi
+          grep -Fx "application-label:'VeylRoute Nexus'" "$work/output.txt"
           printf '%s\nSHA-256 certificate: %s\nCommit: %s\n' "$after" "$expected" "$GITHUB_SHA" > "$work/payload/IDENTITY.txt"
           printf '%s\n' 'Production-signed qualification candidate only. Privacy and restricted-network behavior not qualified. Not a stable release.' > "$work/payload/QUALIFICATION-ONLY.txt"
           (cd "$work/payload" && sha256sum *.apk > SHA256SUMS.txt)
           tar -C "$work/payload" -cf "$work/candidate.tar" .
           mkdir -p encrypted-output
-          printf '%s\n' "$BUNDLE_PASSWORD" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 --symmetric --cipher-algo AES256 --output encrypted-output/VeylRoute-Android-qualification.tar.gpg "$work/candidate.tar"
-          unset BUNDLE_PASSWORD
+          gpg --batch --yes --pinentry-mode loopback --passphrase-file "$work/bundle.pass" --symmetric --cipher-algo AES256 --output encrypted-output/VeylRoute-Android-qualification.tar.gpg "$work/candidate.tar"
           test -s encrypted-output/VeylRoute-Android-qualification.tar.gpg
           echo "Production signature verified; non-debuggable candidate encrypted. No public release created. Device qualification remains required." >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4

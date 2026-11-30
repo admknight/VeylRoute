@@ -3,9 +3,13 @@ package com.admknight.veylroute
 import java.util.Locale
 
 object UpdatePolicy {
+    fun assetName(tag: String): String {
+        require(Regex("android-v[0-9]+\\.[0-9]+\\.[0-9]+").matches(tag))
+        return "VeylRoute-Nexus-Android-${tag.removePrefix("android-v")}.apk"
+    }
     fun validateAsset(tag: String, name: String, url: String, digest: String, checksumUrl: String) {
         require(Regex("android-v[0-9]+\\.[0-9]+\\.[0-9]+").matches(tag))
-        require(name == "VeylRoute-Android-${tag.removePrefix("android-v")}-GitHub.apk")
+        require(name == assetName(tag))
         require(Regex("[0-9a-f]{64}").matches(digest))
         val base = "https://github.com/admknight/VeylRoute/releases/download/$tag/"
         require(url == base + name && checksumUrl == base + "SHA256SUMS-Android.txt")

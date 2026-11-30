@@ -22,7 +22,7 @@ class QuickConnectTile : TileService() {
         val phase = SessionState.status.value.phase
         qsTile?.apply {
             state = if (phase == Phase.STOPPING) Tile.STATE_UNAVAILABLE else if (phase in setOf(Phase.STARTING, Phase.TEST_ROUTING, Phase.BLOCKED)) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
-            label = "VeylRoute"
+            label = "VeylRoute Nexus"
             subtitle = when (phase) {
                 Phase.STARTING -> "Connecting"; Phase.TEST_ROUTING -> "Tor routing (test)"
                 Phase.BLOCKED -> "Blocked"; Phase.STOPPING -> "Stopping"

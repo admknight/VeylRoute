@@ -5,11 +5,15 @@ import org.junit.Test
 
 class UpdatePolicyTest {
     private val tag="android-v1.0.0"
-    private val name="VeylRoute-Android-1.0.0-GitHub.apk"
+    private val name="VeylRoute-Nexus-Android-1.0.0.apk"
     private val base="https://github.com/admknight/VeylRoute/releases/download/$tag/"
     private val hash="a".repeat(64)
     @Test fun exactAndroidAssetOnly() {
+        assertEquals(name, UpdatePolicy.assetName(tag))
         UpdatePolicy.validateAsset(tag,name,base+name,hash,base+"SHA256SUMS-Android.txt")
+        for (wrong in listOf("VeylRoute-Android-1.0.0-GitHub.apk", "VeylRoute-Nexus-Android-1.0.0-qualification-GitHub.apk", "VeylRoute-Nexus-Android-1.0.0-github-debug.apk")) {
+            assertThrows(IllegalArgumentException::class.java) { UpdatePolicy.validateAsset(tag,wrong,base+wrong,hash,base+"SHA256SUMS-Android.txt") }
+        }
         assertThrows(IllegalArgumentException::class.java) { UpdatePolicy.validateAsset("v3.0.1",name,base+name,hash,base+"SHA256SUMS-Android.txt") }
         assertThrows(IllegalArgumentException::class.java) { UpdatePolicy.validateAsset(tag,name,"https://example.org/$name",hash,base+"SHA256SUMS-Android.txt") }
     }

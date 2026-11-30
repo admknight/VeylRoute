@@ -60,7 +60,7 @@ import java.util.Locale
         }
         Text(control, fontWeight=FontWeight.SemiBold,style=MaterialTheme.typography.titleMedium)
         Text(when (status.phase) {
-            Phase.IDLE -> "VeylRoute is not connected. Your device uses its normal network settings."
+            Phase.IDLE -> "VeylRoute Nexus is not connected. Your device uses its normal network settings."
             Phase.STARTING -> "Finding a Tor connection. Routed apps cannot connect yet."
             Phase.TEST_ROUTING -> "Tor reports a working circuit. See diagnostics for verification."
             Phase.BLOCKED -> status.detail
