@@ -9,7 +9,10 @@ def publicVersion = releaseVersion.getProperty('VERSION_NAME')
 def publicCode = releaseVersion.getProperty('VERSION_CODE').toInteger()
 if (!(publicVersion ==~ /[0-9]+\.[0-9]+\.[0-9]+/) || publicCode < 10018) throw new GradleException('Invalid Android version')
 def publicDistribution = providers.gradleProperty('androidPublicRelease').orNull == 'true'
-def abiSplits = providers.gradleProperty('androidAbiSplits').orNull == 'true'
+def packageAbi = providers.gradleProperty('androidPackageAbi').getOrElse('universal')
+def supportedAbis = ['arm64-v8a', 'armeabi-v7a', 'x86_64']
+if (packageAbi != 'universal' && !(packageAbi in supportedAbis)) throw new GradleException('Unsupported APK architecture: ' + packageAbi)
+if (packageAbi != 'universal' && !publicDistribution) throw new GradleException('Single-ABI APK packaging is restricted to public distribution builds')
 def qualifiedRelease = providers.gradleProperty('qualifiedAndroidRelease').orNull == 'true'
 def qualificationCandidate = providers.gradleProperty('androidQualificationCandidate').orNull == 'true'
 if (publicDistribution && (!qualificationCandidate || qualifiedRelease)) throw new GradleException('Public distribution requires unsigned candidate mode without privacy qualification')
@@ -40,15 +43,13 @@ android {
         buildConfigField 'boolean', 'QUALIFICATION_CANDIDATE', 'false'
         buildConfigField 'boolean', 'PUBLIC_DISTRIBUTION', 'false'
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
-        if (!abiSplits) { ndk { abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64' } }
-    }
-    if (abiSplits) {
-        splits {
-            abi {
-                enable true
-                reset()
-                include 'arm64-v8a', 'armeabi-v7a', 'x86_64'
-                universalApk true
+        // Build independent standalone APKs using explicit native library filters.
+        // AGP's universal split can include additional ABIs from prebuilt AARs.
+        ndk {
+            if (packageAbi == 'universal') {
+                abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64'
+            } else {
+                abiFilters packageAbi
             }
         }
     }

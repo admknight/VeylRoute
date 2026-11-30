@@ -98,8 +98,38 @@ jobs:
       - name: Build non-debuggable unsigned qualification candidate
         if: github.repository_id == '1463968322' && github.ref == 'refs/heads/develop/android' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         working-directory: platforms/android
-        # AGP 9 defaults host unit tests to the tested (debug) build type only.
-        run: gradle --no-daemon -Pandroid.onlyEnableUnitTestForTheTestedBuildType=false -PandroidQualificationCandidate=true -PandroidPublicRelease="$ANDROID_PUBLIC" -PandroidAbiSplits="$ANDROID_PUBLIC" :app:testGithubReleaseUnitTest :app:assembleGithubRelease
+        # Build each standalone output with a strict NDK ABI filter, rather than AGP's
+        # universal split generation (which can reintroduce unsupported dependency ABIs).
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash -n tools/test_ui.sh
+          args=(-Pandroid.onlyEnableUnitTestForTheTestedBuildType=false -PandroidQualificationCandidate=true -PandroidPublicRelease="$ANDROID_PUBLIC")
+          out=app/build/outputs/apk/github/release
+          stage="$PWD/../../release-outputs"
+          mkdir -p "$stage"
+          build_apk() {
+            local abi="$1"
+            shift
+            rm -rf "$out"
+            gradle --no-daemon "${args[@]}" "-PandroidPackageAbi=$abi" "$@" :app:assembleGithubRelease
+            mapfile -t apks < <(find "$out" -type f -name '*.apk' -print)
+            [[ "${#apks[@]}" -eq 1 ]]
+            cp "${apks[0]}" "$stage/$abi.apk"
+            python3 - "$stage/$abi.apk" "$abi" <<'PY'
+          import sys, zipfile
+          path, abi = sys.argv[1:]
+          expected = {'arm64-v8a','armeabi-v7a','x86_64'} if abi == 'universal' else {abi}
+          with zipfile.ZipFile(path) as z:
+              actual = {name.split('/')[1] for name in z.namelist() if name.startswith('lib/') and name.endswith('.so')}
+              assert actual == expected, (path, sorted(actual), sorted(expected))
+          print('Exact standalone APK architecture verified:', path, sorted(actual))
+          PY
+          }
+          build_apk universal :app:testGithubReleaseUnitTest
+          if [[ "$ANDROID_PUBLIC" == true ]]; then
+            for abi in arm64-v8a armeabi-v7a x86_64; do build_apk "$abi"; done
+          fi
       - name: Verify qualification candidate package and manifest
         if: github.repository_id == '1463968322' && github.ref == 'refs/heads/develop/android' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         shell: bash
@@ -113,7 +143,7 @@ jobs:
           supported = frozenset(('arm64-v8a','armeabi-v7a','x86_64'))
           expected = {supported: ''} if not public else {supported: '', **{frozenset((abi,)): '-'+abi for abi in supported}}
           found = {}
-          for apk in pathlib.Path('platforms/android/app/build/outputs/apk/github/release').rglob('*.apk'):
+          for apk in sorted(pathlib.Path('release-outputs').glob('*.apk')):
               with zipfile.ZipFile(apk) as z:
                   names = set(z.namelist())
                   abis = frozenset(n.split('/')[1] for n in names if n.startswith('lib/') and n.endswith('.so'))

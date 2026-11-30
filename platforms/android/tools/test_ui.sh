@@ -20,8 +20,27 @@ sudo chmod a+rw /dev/kvm
 test -r /dev/kvm && test -w /dev/kvm
 image='system-images;android-35;google_apis;x86_64'
 "$sm" --sdk_root="$sdk" 'emulator' 'platform-tools' "$image"
-printf 'no\n' | "$avdm" create avd --force --name veylroute-ui --package "$image" --device 'pixel_6'
+# Force avdmanager and emulator to use the same directory instead of runner defaults.
+export ANDROID_USER_HOME="$RUNNER_TEMP/veylroute-android-home"
+export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+unset ANDROID_SDK_HOME
+mkdir -p "$ANDROID_AVD_HOME"
+avd_dir="$ANDROID_AVD_HOME/veylroute-ui.avd"
+avd_ini="$ANDROID_AVD_HOME/veylroute-ui.ini"
+"$avdm" create avd --force --name veylroute-ui --package "$image" --device 'pixel_6' --path "$avd_dir" <<<no
+test -s "$avd_dir/config.ini"
+# Register the real generated AVD if the SDK manager did not write its pointer
+# in the explicit emulator home. No synthetic device configuration is created.
+if [[ ! -s "$avd_ini" ]]; then
+  printf 'avd.ini.encoding=UTF-8\npath=%s\npath.rel=avd/veylroute-ui.avd\ntarget=android-35\n' "$avd_dir" > "$avd_ini"
+fi
+grep -Fx "path=$avd_dir" "$avd_ini"
+cp "$avd_ini" "$evidence/avd-registration.ini"
+cp "$avd_dir/config.ini" "$evidence/avd-config.ini"
 emu_bin="$sdk/emulator/emulator"
+"$emu_bin" -list-avds | tee "$evidence/avd-list.txt"
+grep -Fx 'veylroute-ui' "$evidence/avd-list.txt"
 qemu="$sdk/emulator/qemu/linux-x86_64/qemu-system-x86_64"
 test -x "$emu_bin" && test -x "$qemu"
 # Diagnostic only: a bare ldd of QEMU omits the wrapper's private library search path.
@@ -95,12 +114,35 @@ adb shell wm density 420
 adb shell settings put global window_animation_scale 0
 adb shell settings put global transition_animation_scale 0
 adb shell settings put global animator_duration_scale 0
+# Instrumentation was compiled in the preceding CI step. Install the exact tested APKs
+# and run the two test classes explicitly. Keep the target app installed until screenshots
+# have been retrieved (Gradle connected tests may uninstall it).
 cd platforms/android
-gradle --no-daemon :app:connectedGithubDebugAndroidTest
-mkdir -p ui-evidence
+mapfile -t apps < <(find app/build/outputs/apk/github/debug -type f -name '*.apk')
+mapfile -t tests < <(find app/build/outputs/apk/androidTest/github/debug -type f -name '*.apk')
+[[ "${#apps[@]}" -eq 1 && "${#tests[@]}" -eq 1 ]]
+adb install -r -g "${apps[0]}"
+adb install -r -g "${tests[0]}"
+adb shell pm list instrumentation | tee "$evidence/instrumentation-list.txt"
+runner="$(sed -n 's/^instrumentation:\([^ ]*\) (target=com\.admknight\.veylroute)\r*$/\1/p' "$evidence/instrumentation-list.txt")"
+[[ "$runner" == com.admknight.veylroute.test/androidx.test.runner.AndroidJUnitRunner ]]
+timeout 900 adb shell am instrument -w -r -e class \
+  'com.admknight.veylroute.DashboardRenderingTest,com.admknight.veylroute.ScreenNavigationTest' "$runner" \
+  | tee "$evidence/instrumentation-results.txt"
+python3 - "$evidence/instrumentation-results.txt" <<'PY'
+import pathlib, re, sys
+log=pathlib.Path(sys.argv[1]).read_text()
+codes=re.findall(r'^INSTRUMENTATION_STATUS_CODE: (-?\d+)\s*$',log,re.M)
+assert codes.count('0') == 2 and not any(int(c)<0 for c in codes), log
+assert re.search(r'\bOK \(2 tests\)',log), log
+assert re.search(r'^INSTRUMENTATION_CODE: -1\s*$',log,re.M), log
+for name in ('DashboardRenderingTest','ScreenNavigationTest'):
+    assert 'INSTRUMENTATION_STATUS: class=com.admknight.veylroute.'+name in log, name
+print('Both required Android UI regression tests passed.')
+PY
 for f in dashboard-connected.png dashboard-details.png; do
-  adb exec-out run-as com.admknight.veylroute cat "files/$f" > "ui-evidence/$f"
-  test -s "ui-evidence/$f"
+  adb exec-out run-as com.admknight.veylroute cat "files/$f" > "$evidence/$f"
+  python3 -c 'import sys; from pathlib import Path; p=Path(sys.argv[1]); assert p.read_bytes().startswith(b"\x89PNG\r\n\x1a\n") and p.stat().st_size > 1000' "$evidence/$f"
 done
 adb shell wm size reset
 adb shell wm density reset
