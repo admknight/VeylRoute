@@ -1,7 +1,7 @@
 name: Android v1.0 development build (not release-qualified)
 on:
   push:
-    branches: [main, feature/android-v1.0]
+    branches: [main, feature/android-v1.0, develop/android]
     paths:
       - 'platforms/android/**'
       - '.github/workflows/android-foundation.yml'
@@ -73,4 +73,99 @@ jobs:
           path: |
             VeylRoute-Android-1.0.0-dev-*-debug.apk
             SHA256SUMS-Android-dev.txt
+          if-no-files-found: error
+
+  persistent-development-signing:
+    name: Persistent development signing (trusted Android branch only)
+    needs: android
+    if: github.repository == 'admknight/VeylRoute' && github.ref == 'refs/heads/develop/android' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: android-development-signing
+    permissions:
+      contents: read
+    steps:
+      - name: Check signing prerequisites
+        id: prerequisites
+        shell: bash
+        env:
+          KEYSTORE_B64: ${{ secrets.VEYLROUTE_DEV_KEYSTORE_B64 }}
+          STORE_PASSWORD: ${{ secrets.VEYLROUTE_DEV_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.VEYLROUTE_DEV_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.VEYLROUTE_DEV_KEY_PASSWORD }}
+          EXPECTED_SHA256: ${{ vars.VEYLROUTE_DEV_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$KEYSTORE_B64" && -z "$STORE_PASSWORD" && -z "$KEY_ALIAS" && -z "$KEY_PASSWORD" && -z "$EXPECTED_SHA256" ]]; then
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Persistent development signing not provisioned. No upgrade-compatible APK will be uploaded."
+            echo "Persistent signing: NOT PROVISIONED. The ordinary debug APK is not guaranteed to support in-place upgrades." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if [[ -z "$KEYSTORE_B64" || -z "$STORE_PASSWORD" || -z "$KEY_ALIAS" || -z "$KEY_PASSWORD" || -z "$EXPECTED_SHA256" ]]; then
+            echo "::error::Persistent development signing configuration is incomplete."
+            exit 1
+          fi
+          expected="$(printf '%s' "$EXPECTED_SHA256" | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')"
+          [[ "$expected" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::Invalid pinned signing certificate SHA-256."; exit 1; }
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-java@v4
+        if: steps.prerequisites.outputs.ready == 'true'
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/download-artifact@v4
+        if: steps.prerequisites.outputs.ready == 'true'
+        with:
+          name: VeylRoute-Android-1.0.0-development-only
+          path: unsigned-input
+      - name: Sign GitHub development APK and verify pinned identity
+        if: steps.prerequisites.outputs.ready == 'true'
+        shell: bash
+        env:
+          KEYSTORE_B64: ${{ secrets.VEYLROUTE_DEV_KEYSTORE_B64 }}
+          STORE_PASSWORD: ${{ secrets.VEYLROUTE_DEV_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.VEYLROUTE_DEV_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.VEYLROUTE_DEV_KEY_PASSWORD }}
+          EXPECTED_SHA256: ${{ vars.VEYLROUTE_DEV_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          work="$(mktemp -d "${RUNNER_TEMP}/veylroute-signing.XXXXXX")"
+          trap 'rm -rf "$work"' EXIT
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$work/development.p12"
+          unset KEYSTORE_B64
+          sdk="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
+          signer="$(find "$sdk/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          test -x "$signer"
+          aapt2="$(dirname "$signer")/aapt2"
+          test -x "$aapt2"
+          input="unsigned-input/VeylRoute-Android-1.0.0-dev-github-debug.apk"
+          test -s "$input"
+          (cd unsigned-input && sha256sum -c SHA256SUMS-Android-dev.txt)
+          mkdir -p signed-output
+          output="signed-output/VeylRoute-Android-1.0.0-development-signed.apk"
+          "$signer" sign --ks "$work/development.p12" --ks-type PKCS12 --ks-key-alias "$KEY_ALIAS" \
+            --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD --v1-signing-enabled false \
+            --v2-signing-enabled true --v3-signing-enabled true --out "$output" "$input"
+          unset STORE_PASSWORD KEY_PASSWORD KEY_ALIAS
+          "$signer" verify --verbose --print-certs --min-sdk-version 29 "$output" > "$work/signer.txt"
+          mapfile -t digests < <(sed -nE 's/^Signer #[0-9]+ certificate SHA-256 digest: ([0-9a-fA-F]+)$/\1/p' "$work/signer.txt")
+          expected="$(printf '%s' "$EXPECTED_SHA256" | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')"
+          [[ "${#digests[@]}" -eq 1 && "${digests[0],,}" == "$expected" ]] || { echo "::error::APK signer does not match the pinned development certificate."; exit 1; }
+          "$aapt2" dump badging "$input" > "$work/input.txt"
+          "$aapt2" dump badging "$output" > "$work/output.txt"
+          before="$(grep '^package:' "$work/input.txt")"
+          after="$(grep '^package:' "$work/output.txt")"
+          [[ "$before" == "$after" && "$after" == *"name='com.admknight.veylroute'"* ]] || { echo "::error::APK identity changed during signing."; exit 1; }
+          printf '%s\n' "$after" > signed-output/APP-IDENTITY.txt
+          printf 'SHA-256 signing certificate: %s\n' "$expected" > signed-output/SIGNING-CERTIFICATE.txt
+          printf '%s\n' 'Development-only test APK; not production-qualified. Do not rely on it for privacy.' > signed-output/DEVELOPMENT-ONLY.txt
+          (cd signed-output && sha256sum VeylRoute-Android-1.0.0-development-signed.apk > SHA256SUMS-Android-signed-dev.txt)
+          echo "Persistent development signer verified; package/version preserved. In-place installation and data retention still require device qualification." >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: steps.prerequisites.outputs.ready == 'true'
+        with:
+          name: VeylRoute-Android-persistent-signed-development
+          path: signed-output/
           if-no-files-found: error

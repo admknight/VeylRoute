@@ -62,3 +62,7 @@ Adds opt-in Cloudflare, Google and Quad9 DNS-over-HTTPS through an authenticated
 5. Complete device/emulator and security qualification, signing configuration, upstream/license notices and release review. Only then enable and publish a signed 1.0.0. No intermediate public releases.
 
 No public release or stable protection claim is authorized by development CI alone.
+
+## Independent Android branch and signing continuity
+
+`develop/android` is the active independent Android branch. Existing Windows/Linux and historical Android branches are preserved. The CI workflow continues to build both ordinary debug variants and offers a separate persistent-signed GitHub development APK only on trusted `develop/android` pushes or manual runs. See [signing and migration](SIGNING.md). Production release and Play App Signing remain separate qualification gates.

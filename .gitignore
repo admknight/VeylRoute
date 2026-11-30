@@ -25,3 +25,12 @@
 .idea/
 .DS_Store
 Thumbs.db
+
+# Android private signing material: never commit keys or password files.
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pkcs12
+keystore.properties
+signing.properties
