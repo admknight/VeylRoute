@@ -65,7 +65,7 @@ object ControlChecks {
     }
 
     /** Connection Assist. Direct request only while disconnected, like other metadata checks. */
-    fun fetchBridges(context: Context, country: String?): BridgeAssist.Result {
+    internal fun fetchBridges(context: Context, country: String?): BridgeAssist.Result {
         check(!SessionState.status.value.active) { "Disconnect before fetching bridges." }
         check(!context.getSharedPreferences(VeylVpnService.PREFS, Context.MODE_PRIVATE).getBoolean(VeylVpnService.SESSION_REQUESTED, false))
         val c = URL(BridgeAssist.ENDPOINT).openConnection() as HttpsURLConnection
