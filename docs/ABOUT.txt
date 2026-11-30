@@ -9,7 +9,7 @@ Product: TorTunnel Universal
 Version: v3.5.1
 Developer: Adam Knight
 Public developer: Adam Knight
-Contact: https://github.com/admknight/VeylRoute/issues / GitHub Issues
+Contact: https://github.com/admknight/VeylRouteNexus/issues / GitHub Issues
 
 PURPOSE
 -------

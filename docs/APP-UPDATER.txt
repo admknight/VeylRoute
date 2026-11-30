@@ -1,4 +1,4 @@
-VeylRoute 3.0.1 — application updater (separate from Tor component updates)
+VeylRoute 3.0.2 — application updater (separate from Tor component updates)
 
 About page: current version, explicit portable/setup mode, stable GitHub release,
 and request-based Check / Download & update controls. Checks do not replace files.

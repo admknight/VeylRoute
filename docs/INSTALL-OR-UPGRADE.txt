@@ -7,7 +7,7 @@ AUTHOR / CREATOR
 ----------------
 Developer: Adam Knight
 Public developer: Adam Knight
-Contact: https://github.com/admknight/VeylRoute/issues / GitHub Issues
+Contact: https://github.com/admknight/VeylRouteNexus/issues / GitHub Issues
 
 THIS ZIP IS THE AUTOMATION LAYER.
 

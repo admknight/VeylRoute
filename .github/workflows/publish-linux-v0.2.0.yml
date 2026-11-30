@@ -23,7 +23,7 @@ jobs:
       TAG: 'linux-v0.2.0-experimental'
     steps:
       - name: Checkout release notes
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Confirm pinned Linux CI success
         shell: bash
         run: |

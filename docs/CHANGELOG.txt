@@ -1,5 +1,17 @@
-﻿TorTunnel Universal v3.5.1 - Change Log
+﻿TorTunnel Universal v3.5.2 - Change Log
 =======================================================
+
+v3.5.2 (VeylRoute Nexus for Windows 3.0.2)
+- Added a system-wide kill switch using Windows Filtering Platform filters in a dedicated sublayer.
+  While connected, only the Wintun tunnel, loopback, configured bridge IPs, DHCP, excluded apps and
+  (optionally) the local network may use the physical connection. Windows Firewall allow rules cannot
+  override it. Filters are not persistent, so a restart always restores normal networking.
+- Start validates the kill-switch transaction before touching the network and tests after installing it
+  that a direct connection outside the tunnel is blocked; Stop, Recover and Emergency Reset remove it.
+- Application updates now identify the official repository by its permanent GitHub ID and accept the
+  renamed admknight/VeylRouteNexus repository. Updates no longer depend on GitHub's single "latest" release.
+- Fixed a test that could never detect a TLS-verification bypass in the updater.
+- Contact and project links point to https://github.com/admknight/VeylRouteNexus.
 
 v3.5.1
 - Added creator identity as a core program detail.

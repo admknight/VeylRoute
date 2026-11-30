@@ -4,15 +4,15 @@
 
 **Your connection. Your route. Your privacy.**
 
-[![Windows qualification & builds](https://github.com/admknight/VeylRoute/actions/workflows/windows-build.yml/badge.svg)](https://github.com/admknight/VeylRoute/actions/workflows/windows-build.yml)
+[![Windows qualification & builds](https://github.com/admknight/VeylRouteNexus/actions/workflows/windows-build.yml/badge.svg)](https://github.com/admknight/VeylRouteNexus/actions/workflows/windows-build.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-43A7FF.svg)](LICENSE)
-[![Windows release](https://img.shields.io/github/v/release/admknight/VeylRoute?label=Windows&color=43A7FF)](https://github.com/admknight/VeylRoute/releases/latest)
+[![Windows release](https://img.shields.io/github/v/release/admknight/VeylRouteNexus?label=Windows&color=43A7FF&filter=v*)](https://github.com/admknight/VeylRouteNexus/releases/latest)
 [![Platform: Windows](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-2376d1.svg)](docs/BUILDING.md)
 [![Windows status: stable](https://img.shields.io/badge/Windows-stable-43A7FF)](docs/RELEASE-CHECKLIST.md)
-[![Android release](https://img.shields.io/badge/Android-v1.0.0-3DDC84.svg)](https://github.com/admknight/VeylRoute/releases/tag/android-v1.0.0)
-[![Android builds](https://github.com/admknight/VeylRoute/actions/workflows/android-foundation.yml/badge.svg?branch=develop%2Fandroid)](https://github.com/admknight/VeylRoute/actions/workflows/android-foundation.yml)
+[![Android release](https://img.shields.io/badge/Android-v1.0.2-3DDC84.svg)](https://github.com/admknight/VeylRouteNexus/releases/tag/android-v1.0.2)
+[![Android builds](https://github.com/admknight/VeylRouteNexus/actions/workflows/android-foundation.yml/badge.svg?branch=develop%2Fandroid)](https://github.com/admknight/VeylRouteNexus/actions/workflows/android-foundation.yml)
 
-[**Windows builds**](https://github.com/admknight/VeylRoute/actions/workflows/windows-build.yml) · [**Android APK**](https://github.com/admknight/VeylRoute/releases/download/android-v1.0.0/VeylRoute-Nexus-Android-1.0.0.apk) · [**Android documentation**](https://github.com/admknight/VeylRoute/blob/develop/android/platforms/android/README.md) · [**Documentation**](docs/BUILDING.md) · [**Security**](SECURITY.md) · [**Roadmap**](docs/PLATFORMS.md) · [**Issues**](https://github.com/admknight/VeylRoute/issues)
+[**Windows builds**](https://github.com/admknight/VeylRouteNexus/actions/workflows/windows-build.yml) · [**Android APKs**](https://github.com/admknight/VeylRouteNexus/releases/tag/android-v1.0.2) · [**Android documentation**](https://github.com/admknight/VeylRouteNexus/blob/develop/android/platforms/android/README.md) · [**Documentation**](docs/BUILDING.md) · [**Security**](SECURITY.md) · [**Roadmap**](docs/PLATFORMS.md) · [**Issues**](https://github.com/admknight/VeylRouteNexus/issues)
 
 </div>
 
@@ -29,17 +29,22 @@ The name blends *Veyl* (a stylized “veil,” suggesting privacy) with *Route* 
 
 ## VeylRoute Nexus — Android
 
-**[Download Android v1.0.0 APK](https://github.com/admknight/VeylRoute/releases/download/android-v1.0.0/VeylRoute-Nexus-Android-1.0.0.apk)** · [Release notes](https://github.com/admknight/VeylRoute/releases/tag/android-v1.0.0) · [SHA-256 checksum](https://github.com/admknight/VeylRoute/releases/download/android-v1.0.0/SHA256SUMS-Android.txt) · [Signing identity](https://github.com/admknight/VeylRoute/releases/download/android-v1.0.0/ANDROID-IDENTITY.json) · [Android documentation](https://github.com/admknight/VeylRoute/blob/develop/android/platforms/android/README.md).
+**Current release: [Android v1.0.2](https://github.com/admknight/VeylRouteNexus/releases/tag/android-v1.0.2)** — pick the APK for your phone:
 
-The first public Android release was published on November 30, 2026, as a non-prerelease. It uses the permanent production signing certificate and requires Android 10 (API 29) or later, with ARM64, ARMv7 and x86-64 support.
+| Your phone | Download |
+| --- | --- |
+| Most phones from the last ~8 years (64-bit ARM) | [ARM64 APK](https://github.com/admknight/VeylRouteNexus/releases/download/android-v1.0.2/VeylRoute-Nexus-Android-1.0.2-arm64-v8a.apk) |
+| Older 32-bit phones | [ARMv7 APK](https://github.com/admknight/VeylRouteNexus/releases/download/android-v1.0.2/VeylRoute-Nexus-Android-1.0.2-armeabi-v7a.apk) |
+| Emulators / x86 tablets | [x86-64 APK](https://github.com/admknight/VeylRouteNexus/releases/download/android-v1.0.2/VeylRoute-Nexus-Android-1.0.2-x86_64.apk) |
+| Not sure | [Universal APK](https://github.com/admknight/VeylRouteNexus/releases/download/android-v1.0.2/VeylRoute-Nexus-Android-1.0.2.apk) (larger, works everywhere) |
 
-The native Kotlin/Compose app implements Tor VPN routing, automatic and manual bridge selection (obfs4, WebTunnel and Snowflake), fixed/pool/random exit selection, per-app routing, mapped DNS and optional Tor-routed DoH, circuit control, diagnostics, native-engine recovery, Material You themes, Quick Settings and GitHub-signed APK updates. GitHub distribution is separate from Google Play.
+[SHA-256 checksums](https://github.com/admknight/VeylRouteNexus/releases/download/android-v1.0.2/SHA256SUMS-Android.txt) · [Signing identity](https://github.com/admknight/VeylRouteNexus/releases/download/android-v1.0.2/ANDROID-IDENTITY.json) · [Android documentation](https://github.com/admknight/VeylRouteNexus/blob/develop/android/platforms/android/README.md) · [Android source branch](https://github.com/admknight/VeylRouteNexus/tree/develop/android)
 
-To install, download the APK, verify its checksum, then open it in Android's package installer and grant installation permission if required. Back up relevant settings before replacing any differently signed development build; Android may require that build to be uninstalled. Stop active VPN sessions before updating.
+Android 10 (API 29) or later. Every APK is a complete standalone installer signed with the same permanent production certificate, so updates install over each other and keep your settings.
 
-The [release CI](https://github.com/admknight/VeylRoute/actions/runs/46353801623) passed compilation, unit tests, native library and package checks, production signature verification, and automatic publication. **Independent device privacy, DNS/IPv6 containment, restricted-network reachability, recovery and signed-upgrade testing remain outstanding. Do not rely on this release for sensitive activity or assume anonymity or leak-free protection.**
+The native Kotlin/Compose app implements Tor VPN routing, automatic and manual bridge selection (obfs4, WebTunnel and Snowflake), fixed/pool/random exit selection with an offline world map, per-app routing, mapped DNS and optional Tor-routed DoH, circuit control, diagnostics, native-engine recovery, Material You themes, Quick Settings and verified in-app updates from GitHub. GitHub distribution is separate from Google Play.
 
-[Release source](https://github.com/admknight/VeylRoute/tree/android-v1.0.0/platforms/android) · [Active Android branch](https://github.com/admknight/VeylRoute/tree/develop/android)
+Release CI passed compilation, unit tests, emulator UI tests, native library checks, production signature verification and publication. **Independent device privacy, DNS/IPv6 containment, restricted-network reachability, recovery and signed-upgrade testing remain outstanding. Do not rely on this release for sensitive activity or assume anonymity or leak-free protection.**
 
 ## Features at a glance — Windows
 
@@ -68,9 +73,9 @@ Tor can acknowledge **New circuit** without assigning a new public IP. Existing 
 | **Setup EXE** | Inno Setup installer, Start Menu integration and optional desktop shortcut | Stable v3.0.1 (unsigned) |
 | **Source** | PowerShell 5.1 / WPF control center, C# launcher source, build scripts and tests | MIT-licensed original project code |
 
-**Download Windows v3.0.1 stable:** [Setup EXE](https://github.com/admknight/VeylRoute/releases/download/v3.0.1/VeylRoute-Windows-v3.0.1-Setup.exe) · [Portable ZIP](https://github.com/admknight/VeylRoute/releases/download/v3.0.1/VeylRoute-Windows-v3.0.1-Portable.zip) · [SHA-256 checksums](https://github.com/admknight/VeylRoute/releases/download/v3.0.1/SHA256SUMS.txt) · [Release notes](https://github.com/admknight/VeylRoute/releases/tag/v3.0.1).
+**Download Windows v3.0.1 stable:** [Setup EXE](https://github.com/admknight/VeylRouteNexus/releases/download/v3.0.1/VeylRoute-Windows-v3.0.1-Setup.exe) · [Portable ZIP](https://github.com/admknight/VeylRouteNexus/releases/download/v3.0.1/VeylRoute-Windows-v3.0.1-Portable.zip) · [SHA-256 checksums](https://github.com/admknight/VeylRouteNexus/releases/download/v3.0.1/SHA256SUMS.txt) · [Release notes](https://github.com/admknight/VeylRouteNexus/releases/tag/v3.0.1).
 
-These are **unsigned stable-release binaries**, designated stable following the project owner's report of successful Windows testing. The separate [GitHub Actions build history](https://github.com/admknight/VeylRoute/actions/workflows/windows-build.yml) records source qualification and compilation. Downloaded Tor, Wintun and tun2socks binaries are **not bundled** with release/source artifacts.
+These are **unsigned stable-release binaries**, designated stable following the project owner's report of successful Windows testing. The separate [GitHub Actions build history](https://github.com/admknight/VeylRouteNexus/actions/workflows/windows-build.yml) records source qualification and compilation. Downloaded Tor, Wintun and tun2socks binaries are **not bundled** with release/source artifacts.
 
 ### Basic requirements
 
@@ -96,9 +101,9 @@ The **v3.0.1 (H6) stable release** adds a dedicated **About VeylRoute Nexus** pa
 
 The updater deliberately distinguishes an **installed Setup edition** from a **Portable edition** using an explicit edition marker. It checks **stable GitHub releases**, selects only the matching Setup EXE or portable ZIP, verifies the published SHA-256 checksum, and requires a disconnected session. Installed editions run the normal installer after the GUI exits; portable editions back up and update application files without replacing configuration, Tor, tun2socks or runtime data. The detailed Tor component updater remains on **Versions & updates**.
 
-**Current stable:** [v3.0.1](https://github.com/admknight/VeylRoute/releases/tag/v3.0.1). The [v3.0.1 RC](https://github.com/admknight/VeylRoute/releases/tag/v3.0.1-rc1) is retained as a byte-identical, historical preview.
+**Current stable:** [v3.0.1](https://github.com/admknight/VeylRouteNexus/releases/tag/v3.0.1). The [v3.0.1 RC](https://github.com/admknight/VeylRouteNexus/releases/tag/v3.0.1-rc1) is retained as a byte-identical, historical preview.
 
-GitHub's Windows runner passed **37/37** isolated checks and compiled both H6 packages; the project owner authorized stable promotion of those same files. Live portable self-update, Setup upgrade and rollback are not independently demonstrated here. The prior stable [v3.0.0](https://github.com/admknight/VeylRoute/releases/tag/v3.0.0) remains available as an earlier version.
+GitHub's Windows runner passed **37/37** isolated checks and compiled both H6 packages; the project owner authorized stable promotion of those same files. Live portable self-update, Setup upgrade and rollback are not independently demonstrated here. The prior stable [v3.0.0](https://github.com/admknight/VeylRouteNexus/releases/tag/v3.0.0) remains available as an earlier version.
 
 ## How the Windows version works
 
@@ -131,7 +136,7 @@ The native EXE is a **launcher around the existing WPF/PowerShell application**,
 .\packaging\BUILD-WINDOWS.ps1 -BuildInstaller
 ```
 
-On pushes and pull requests touching the application, [GitHub Actions](https://github.com/admknight/VeylRoute/actions/workflows/windows-build.yml) runs isolated checks on a Windows runner. Successful runs upload a portable ZIP, a setup EXE and SHA-256 checksums. Routine builds do **not** perform live Tor/Wintun traffic tests, automatically publish public Releases or sign binaries.
+On pushes and pull requests touching the application, [GitHub Actions](https://github.com/admknight/VeylRouteNexus/actions/workflows/windows-build.yml) runs isolated checks on a Windows runner. Successful runs upload a portable ZIP, a setup EXE and SHA-256 checksums. Routine builds do **not** perform live Tor/Wintun traffic tests, automatically publish public Releases or sign binaries.
 
 ### Repository map
 
@@ -152,16 +157,16 @@ tools/              Repository maintenance/import helpers
 | --- | --- |
 | **Windows 10/11 x64** | v3.0.1 stable release (H6 binaries) |
 | **macOS** | Planned — no app/build yet |
-| **Linux** | [Experimental v0.2.0 CLI + 11-page GUI](platforms/linux/README.md) · [Debian / portable downloads](https://github.com/admknight/VeylRoute/releases/tag/linux-v0.2.0-experimental) · custom icons, dock identity, optional tray, Linux updates · **not yet privacy-qualified** |
-| **Android 10+** | [VeylRoute Nexus v1.0.0](https://github.com/admknight/VeylRoute/releases/tag/android-v1.0.0) · [Signed APK](https://github.com/admknight/VeylRoute/releases/download/android-v1.0.0/VeylRoute-Nexus-Android-1.0.0.apk) · [Android source and documentation](https://github.com/admknight/VeylRoute/blob/develop/android/platforms/android/README.md) · device privacy not independently qualified |
+| **Linux** | [Experimental v0.2.0 CLI + 11-page GUI](platforms/linux/README.md) · [Debian / portable downloads](https://github.com/admknight/VeylRouteNexus/releases/tag/linux-v0.2.0-experimental) · custom icons, dock identity, optional tray, Linux updates · **not yet privacy-qualified** |
+| **Android 10+** | [VeylRoute Nexus v1.0.2](https://github.com/admknight/VeylRouteNexus/releases/tag/android-v1.0.2) · ARM64 / ARMv7 / x86-64 / universal signed APKs · [Android source and documentation](https://github.com/admknight/VeylRouteNexus/blob/develop/android/platforms/android/README.md) · device privacy not independently qualified |
 
-Cross-platform editions require independent routing, permissions and test gates. Linux now has a separate [Tor TransPort / nftables controller, XDG desktop integration, custom icons, optional status tray, 11-page GUI, per-user settings and Linux-specific app updater](platforms/linux/README.md); the [v0.2.0 Linux CI](https://github.com/admknight/VeylRoute/actions/runs/44593706249) passed 26/26 isolated tests, GUI smoke and isolated nftables lifecycle checks. **This is not a production privacy release**: live Tor, DNS/IPv6 containment and fail-closed recovery on actual Linux systems remain unverified. **SelectedAppsOnly remains unimplemented on Linux.** The app updater deliberately checks only stable *Linux* tags, not Windows Latest or experimental previews. Windows PowerShell/WPF does not run natively on Linux. See the [platform roadmap](docs/PLATFORMS.md).
+Cross-platform editions require independent routing, permissions and test gates. Linux now has a separate [Tor TransPort / nftables controller, XDG desktop integration, custom icons, optional status tray, 11-page GUI, per-user settings and Linux-specific app updater](platforms/linux/README.md); the [v0.2.0 Linux CI](https://github.com/admknight/VeylRouteNexus/actions/runs/44593706249) passed 26/26 isolated tests, GUI smoke and isolated nftables lifecycle checks. **This is not a production privacy release**: live Tor, DNS/IPv6 containment and fail-closed recovery on actual Linux systems remain unverified. **SelectedAppsOnly remains unimplemented on Linux.** The app updater deliberately checks only stable *Linux* tags, not Windows Latest or experimental previews. Windows PowerShell/WPF does not run natively on Linux. See the [platform roadmap](docs/PLATFORMS.md).
 
 ## Security, attribution and licensing
 
 Privacy-routing software deserves careful scrutiny. Security problems should be handled using [SECURITY.md](SECURITY.md), without posting private bridges, session state, IP addresses, Tor control cookies or credentials in public issues.
 
-**Original VeylRoute Nexus source:** [MIT License](LICENSE), with the project's public developer attribution as **Adam Knight (@admknight)** in the current source. Public GitHub maintainer: **Adam Knight (@admknight)**. MIT applies to this repository's original code and documentation; **Tor, lyrebird, Wintun, tun2socks and other third-party tools retain their own licenses.** Windows downloads its networking components separately; Android packages its native dependencies and their available notices. Complete Android transitive/native notice verification remains outstanding. See [third-party notices](docs/THIRD-PARTY.md) and [Android dependency information](https://github.com/admknight/VeylRoute/blob/develop/android/platforms/android/README.md).
+**Original VeylRoute Nexus source:** [MIT License](LICENSE), with the project's public developer attribution as **Adam Knight (@admknight)** in the current source. Public GitHub maintainer: **Adam Knight (@admknight)**. MIT applies to this repository's original code and documentation; **Tor, lyrebird, Wintun, tun2socks and other third-party tools retain their own licenses.** Windows downloads its networking components separately; Android packages its native dependencies and their available notices. Complete Android transitive/native notice verification remains outstanding. See [third-party notices](docs/THIRD-PARTY.md) and [Android dependency information](https://github.com/admknight/VeylRouteNexus/blob/develop/android/platforms/android/README.md).
 
 Contributions: [CONTRIBUTING.md](CONTRIBUTING.md). Release gates: [RELEASE-CHECKLIST.md](docs/RELEASE-CHECKLIST.md).
 
@@ -170,6 +175,6 @@ Contributions: [CONTRIBUTING.md](CONTRIBUTING.md). Release gates: [RELEASE-CHECK
 <div align="center">
 
 **Maintained by [Adam Knight (@admknight)](https://github.com/admknight)**  
-[Portfolio](https://admknight.github.io/) · [Source](https://github.com/admknight/VeylRoute) · [Actions](https://github.com/admknight/VeylRoute/actions) · [Issue tracker](https://github.com/admknight/VeylRoute/issues)
+[Portfolio](https://admknight.github.io/) · [Source](https://github.com/admknight/VeylRouteNexus) · [Actions](https://github.com/admknight/VeylRouteNexus/actions) · [Issue tracker](https://github.com/admknight/VeylRouteNexus/issues)
 
 </div>

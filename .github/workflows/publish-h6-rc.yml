@@ -23,7 +23,7 @@ jobs:
       TAG: 'v3.0.1-rc1'
     steps:
       - name: Checkout release note
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Require passing pinned Windows qualification/build
         shell: bash
         run: |

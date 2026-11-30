@@ -1,19 +1,19 @@
-; VeylRoute Windows 3.0.1 installer. Preserves the existing AppId for H5 upgrades.
+; VeylRoute Windows 3.0.2 installer. Preserves the existing AppId for H5 upgrades.
 ; Does not bundle Tor, Wintun, lyrebird or tun2socks networking binaries.
 [Setup]
 AppId={{8BC2FBF6-E0C5-5EF6-9C34-6CBE370151B1}
 AppName=VeylRoute Nexus Control Center
-AppVersion=3.0.1.0
-AppVerName=VeylRoute Nexus Control Center 3.0.1
+AppVersion=3.0.2.0
+AppVerName=VeylRoute Nexus Control Center 3.0.2
 AppPublisher=Adam Knight
 AppPublisherURL=https://github.com/admknight
-AppSupportURL=https://github.com/admknight/VeylRoute/issues
-AppUpdatesURL=https://github.com/admknight/VeylRoute/releases/latest
+AppSupportURL=https://github.com/admknight/VeylRouteNexus/issues
+AppUpdatesURL=https://github.com/admknight/VeylRouteNexus/releases
 DefaultDirName={autopf}\VeylRoute
 DefaultGroupName=VeylRoute Nexus
 PrivilegesRequired=admin
 OutputDir=output
-OutputBaseFilename=VeylRoute-Windows-v3.0.1-Setup
+OutputBaseFilename=VeylRoute-Windows-v3.0.2-Setup
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
