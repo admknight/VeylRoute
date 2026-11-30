@@ -35,11 +35,23 @@ class PolicyProxy(private val torPort: Int, private val policy: NetworkPolicy) :
     val port: Int get() = listener.localPort
     private val closing = AtomicBoolean(false)
     private val sockets = Collections.synchronizedSet(mutableSetOf<Closeable>())
-    // Authentication/handshake capacity is bounded. Long-lived DNS UDP associations
-    // have their own quota and cannot consume the TCP forwarding quota.
-    private val slots = Semaphore(40)
-    private val tcpSlots = Semaphore(32)
-    private val udpSlots = Semaphore(8)
+    // Handshake capacity is bounded and released as soon as the SOCKS request is parsed,
+    // so long-lived streams never starve new connections. Forwarding has its own quotas:
+    // a browser needs far more than 32 concurrent TCP streams, and every DNS lookup from
+    // Android uses a new source port (one UDP association per lookup).
+    private val slots = Semaphore(HANDSHAKE_SLOTS)
+    private val tcpSlots = Semaphore(TCP_SLOTS)
+    private val udpSlots = Semaphore(UDP_SLOTS)
+    private val dnsCache = DnsCache()
+    companion object {
+        const val HANDSHAKE_SLOTS = 40
+        const val TCP_SLOTS = 128
+        const val UDP_SLOTS = 32
+        /** An association with no valid DNS query is closed quickly. */
+        const val UDP_IDLE_NO_DNS_NANOS = 3_000_000_000L
+        /** After an answer, keep the association briefly for retries, then free the slot. */
+        const val UDP_IDLE_AFTER_DNS_NANOS = 4_000_000_000L
+    }
     private val pool = Executors.newCachedThreadPool()
     private fun track(socket: Closeable) {
         synchronized(sockets) {
@@ -54,11 +66,13 @@ class PolicyProxy(private val torPort: Int, private val policy: NetworkPolicy) :
                     val client = listener.accept()
                     if (!slots.tryAcquire()) { client.close(); continue }
                     try { track(client) } catch (_: Exception) { slots.release(); continue }
+                    val handshake = java.util.concurrent.atomic.AtomicBoolean(true)
+                    val releaseHandshake = { if (handshake.compareAndSet(true, false)) slots.release() }
                     try { pool.execute {
-                        try { handle(client) } catch (_: Exception) {}
-                        finally { sockets.remove(client); runCatching { client.close() }; slots.release() }
+                        try { handle(client, releaseHandshake) } catch (_: Exception) {}
+                        finally { sockets.remove(client); runCatching { client.close() }; releaseHandshake() }
                     } } catch (_: java.util.concurrent.RejectedExecutionException) {
-                        sockets.remove(client); client.close(); slots.release()
+                        sockets.remove(client); client.close(); releaseHandshake()
                     }
                 } catch (_: Exception) { if (closing.get()) break }
             }
@@ -97,7 +111,7 @@ class PolicyProxy(private val torPort: Int, private val policy: NetworkPolicy) :
         out.write(byteArrayOf(1,if (good) 0 else 1)); out.flush()
         return good
     }
-    private fun handle(client: Socket) {
+    private fun handle(client: Socket, handshakeDone: () -> Unit) {
         client.soTimeout = 10000
         val input = DataInputStream(client.getInputStream())
         if (!authenticate(client,input)) return
@@ -105,6 +119,7 @@ class PolicyProxy(private val torPort: Int, private val policy: NetworkPolicy) :
         val command = input.readUnsignedByte()
         require(input.readUnsignedByte() == 0)
         val dest = readAddress(input)
+        handshakeDone()
         when {
             command == 3 && policy.dns != DnsMode.MAPPED -> {
                 if (!udpSlots.tryAcquire()) { respond(client,1); return }
@@ -195,7 +210,7 @@ class PolicyProxy(private val torPort: Int, private val policy: NetworkPolicy) :
                 while (!closing.get()) {
                     // Empty/unsupported associations must not retain capacity indefinitely.
                     // An actual DNS association can remain idle for the native UDP timeout.
-                    val idle = if (sawDns) 60_000_000_000L else 5_000_000_000L
+                    val idle = if (sawDns) UDP_IDLE_AFTER_DNS_NANOS else UDP_IDLE_NO_DNS_NANOS
                     if (System.nanoTime() - lastValid >= idle) return
                     // The TCP association must remain open. No network I/O outside Tor for DNS.
                     try { if (input.read() < 0) return else return } catch (_:SocketTimeoutException) {}
@@ -226,6 +241,10 @@ class PolicyProxy(private val torPort: Int, private val policy: NetworkPolicy) :
     }
     private fun doh(query: ByteArray): ByteArray {
         require(query.size in 12..4096 && query[2].toInt() and 128 == 0)
+        dnsCache.get(query)?.let { return it }
+        return dohNetwork(query).also { dnsCache.put(query, it) }
+    }
+    private fun dohNetwork(query: ByteArray): ByteArray {
         val host = requireNotNull(policy.dohHost)
         val path = requireNotNull(policy.dohPath)
         val raw = torSocket(Address(3,host.toByteArray(Charsets.US_ASCII),443))
