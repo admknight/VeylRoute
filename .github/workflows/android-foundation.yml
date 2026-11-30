@@ -95,20 +95,6 @@ jobs:
             SHA256SUMS-Android-dev.txt
           if-no-files-found: error
 
-      - name: Render Android screens and run overlap/navigation regression tests
-        if: github.repository_id == '1463968322' && github.ref == 'refs/heads/develop/android'
-        shell: bash
-        run: bash platforms/android/tools/test_ui.sh
-      - uses: actions/upload-artifact@v4
-        if: always() && github.repository_id == '1463968322' && github.ref == 'refs/heads/develop/android'
-        with:
-          name: VeylRoute-Android-UI-evidence
-          path: |
-            platforms/android/ui-evidence/
-            platforms/android/app/build/reports/androidTests/
-            platforms/android/app/build/outputs/androidTest-results/
-          if-no-files-found: warn
-
       - name: Build non-debuggable unsigned qualification candidate
         if: github.repository_id == '1463968322' && github.ref == 'refs/heads/develop/android' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         working-directory: platforms/android
@@ -200,9 +186,56 @@ jobs:
           path: unsigned-candidate/
           if-no-files-found: error
 
+  android-ui:
+    name: Android emulator UI regression
+    if: github.repository_id == '1463968322' && github.ref == 'refs/heads/develop/android' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (contains(github.event.head_commit.message, '[android build]') || contains(github.event.head_commit.message, '[android release]'))))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Use GitHub-hosted Android SDK
+        shell: bash
+        run: |
+          test -d "${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
+          echo "ANDROID_HOME=${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}" >> "$GITHUB_ENV"
+      - name: Ensure Android API 37.2 platform
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ ! -f "$ANDROID_HOME/platforms/android-37.2/android.jar" ]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" 'platforms;android-37.2'
+          fi
+          test -s "$ANDROID_HOME/platforms/android-37.2/android.jar"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.6.1'
+      - name: Verify pinned native engine dependencies
+        run: python3 platforms/android/tools/fetch_engines.py
+      - name: Compile instrumentation APK before emulator startup
+        working-directory: platforms/android
+        run: gradle --no-daemon :app:assembleGithubDebug :app:assembleGithubDebugAndroidTest
+      - name: Render Android screens and run overlap/navigation regression tests
+        shell: bash
+        run: bash platforms/android/tools/test_ui.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: VeylRoute-Android-UI-evidence
+          path: |
+            platforms/android/ui-evidence/
+            platforms/android/app/build/reports/androidTests/
+            platforms/android/app/build/outputs/androidTest-results/
+          if-no-files-found: warn
+
   production-candidate-signing:
     name: Production identity qualification signing
-    needs: android
+    needs: [android, android-ui]
     if: github.repository_id == '1463968322' && github.ref == 'refs/heads/develop/android' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (contains(github.event.head_commit.message, '[android build]') || contains(github.event.head_commit.message, '[android release]'))))
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -358,7 +391,7 @@ jobs:
 
   publish-android:
     name: Publish verified Android release
-    needs: [android, production-candidate-signing]
+    needs: [android, android-ui, production-candidate-signing]
     if: github.repository_id == '1463968322' && github.ref == 'refs/heads/develop/android' && github.event_name == 'push' && contains(github.event.head_commit.message, '[android release]') && needs.android.outputs.public == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15

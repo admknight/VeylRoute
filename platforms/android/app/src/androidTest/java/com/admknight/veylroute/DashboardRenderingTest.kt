@@ -4,10 +4,12 @@ import android.graphics.Bitmap
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
@@ -36,11 +38,14 @@ class DashboardRenderingTest {
         compose.setContent {
             val base = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(base.density, scale.value)) {
-                MaterialTheme(colorScheme = if (dark.value) androidx.compose.material3.darkColorScheme() else androidx.compose.material3.lightColorScheme(), shapes = VeylShapes) {
-                    Box(Modifier.width(320.dp)) {
-                        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
-                            HomeDashboard(SessionStatus(phase.value, "Test recovery status", 45), "Automatic", "System-wide", "Automatic",
-                                true, null, { actions++ }, { actions++ }, {}, {}, 640.dp)
+                val scheme = veylColorScheme(if (dark.value) Appearance.DARK else Appearance.LIGHT, false)
+                MaterialTheme(colorScheme = scheme, shapes = VeylShapes) {
+                    Box(Modifier.fillMaxSize()) {
+                        Surface(Modifier.width(320.dp), color = scheme.background, contentColor = scheme.onBackground) {
+                            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+                                HomeDashboard(SessionStatus(phase.value, "Test recovery status", 45), "Automatic", "System-wide", "Automatic",
+                                    true, null, { actions++ }, { actions++ }, {}, {}, 640.dp)
+                            }
                         }
                     }
                 }

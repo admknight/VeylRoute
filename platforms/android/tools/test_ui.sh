@@ -5,32 +5,31 @@ sdk="$ANDROID_HOME"
 sm="$sdk/cmdline-tools/latest/bin/sdkmanager"
 avdm="$sdk/cmdline-tools/latest/bin/avdmanager"
 export PATH="$sdk/platform-tools:$sdk/emulator:$PATH"
+mkdir -p platforms/android/ui-evidence
+evidence="$PWD/platforms/android/ui-evidence"
+# Ubuntu 24.04 is pinned in the UI job. Install the shared host dependencies in one pass.
+# The emulator wrapper supplies the SDK's private Qt, GLES and Android libraries.
+sudo apt-get update -qq
+sudo apt-get install -y --no-install-recommends \
+  libpulse0 libasound2t64 libgl1 libegl1 libgbm1 libdrm2 libnss3 \
+  libx11-6 libx11-xcb1 libxext6 libxcomposite1 libxdamage1 libxfixes3 \
+  libxi6 libxrandr2 libxrender1 libxtst6 libxcb-cursor0 \
+  libxcb-xinerama0 libxcb-xkb1 libxkbcommon0 libxkbcommon-x11-0
 test -c /dev/kvm
 sudo chmod a+rw /dev/kvm
+test -r /dev/kvm && test -w /dev/kvm
 image='system-images;android-35;google_apis;x86_64'
 "$sm" --sdk_root="$sdk" 'emulator' 'platform-tools' "$image"
 printf 'no\n' | "$avdm" create avd --force --name veylroute-ui --package "$image" --device 'pixel_6'
-# Start ADB before the emulator and pin all commands to the new device.
-# A dead emulator must fail immediately with its actual log, not an opaque wait timeout.
-mkdir -p platforms/android/ui-evidence
-evidence="$PWD/platforms/android/ui-evidence"
 emu_bin="$sdk/emulator/emulator"
-# Even with -no-audio, the emulator executable links PulseAudio at load time.
-# Install the runner-side runtime dependency before invoking the emulator.
-if ! ldconfig -p | grep -F 'libpulse.so.0' >/dev/null; then
-  sudo apt-get update -qq
-  sudo apt-get install -y --no-install-recommends libpulse0
-fi
-ldconfig -p | grep -F 'libpulse.so.0'
 qemu="$sdk/emulator/qemu/linux-x86_64/qemu-system-x86_64"
-test -x "$qemu"
-ldd "$qemu" | tee "$evidence/emulator-runtime-libraries.txt"
-if grep -F 'not found' "$evidence/emulator-runtime-libraries.txt"; then
-  echo "::error::Android emulator has unresolved runtime libraries."
-  exit 1
-fi
-"$emu_bin" -version
-"$emu_bin" -accel-check
+test -x "$emu_bin" && test -x "$qemu"
+# Diagnostic only: a bare ldd of QEMU omits the wrapper's private library search path.
+# Record resolution with SDK paths, but let the real launcher determine readiness.
+sdk_libs="$(find "$sdk/emulator/lib64" -type f -name '*.so*' -printf '%h\n' | sort -u | paste -sd: -)"
+env LD_LIBRARY_PATH="$sdk_libs" ldd "$qemu" > "$evidence/emulator-runtime-libraries.txt" 2>&1 || true
+"$emu_bin" -version 2>&1 | tee "$evidence/emulator-version.txt"
+"$emu_bin" -accel-check 2>&1 | tee "$evidence/emulator-acceleration.txt"
 df -h "$HOME" "$sdk"
 adb start-server
 export ANDROID_SERIAL=emulator-5554
@@ -90,6 +89,7 @@ if [[ "$ready" != true ]]; then
 fi
 echo "Android emulator boot and package manager readiness verified."
 adb shell input keyevent 82
+adb logcat -c
 adb shell wm size 1080x2160
 adb shell wm density 420
 adb shell settings put global window_animation_scale 0
