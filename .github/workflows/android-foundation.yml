@@ -1,8 +1,8 @@
 name: Android v1.0 development build (not release-qualified)
 on:
   push:
-    # Active Android development is manual-build only until owner authorization.
-    branches: [main, feature/android-v1.0]
+    # develop/android push builds require an explicit owner-authorized commit marker.
+    branches: [main, feature/android-v1.0, develop/android]
     paths:
       - 'platforms/android/**'
       - '.github/workflows/android-foundation.yml'
@@ -18,6 +18,7 @@ permissions:
   contents: read
 jobs:
   android:
+    if: github.event_name != 'push' || github.ref != 'refs/heads/develop/android' || contains(github.event.head_commit.message, '[android build]')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -100,6 +101,34 @@ jobs:
           done
           unzip -Z1 "$apk" | grep -Fx assets/tor-geoip/geoip
           unzip -Z1 "$apk" | grep -Fx assets/tor-geoip/geoip6
+          sdk="$ANDROID_HOME"
+          analyzer="$sdk/cmdline-tools/latest/bin/apkanalyzer"
+          test -x "$analyzer"
+          "$analyzer" manifest print "$apk" > "$RUNNER_TEMP/veylroute-manifest.xml"
+          python3 - "$RUNNER_TEMP/veylroute-manifest.xml" <<'PY'
+          import sys
+          import xml.etree.ElementTree as ET
+          root = ET.parse(sys.argv[1]).getroot()
+          a = '{http://schemas.android.com/apk/res/android}'
+          package = root.attrib['package']
+          app = root.find('application')
+          assert package == 'com.admknight.veylroute'
+          assert app is not None
+          def service(name):
+              names = {name, package+name} if name.startswith('.') else {name}
+              matches = [x for x in app.findall('service') if x.get(a+'name') in names]
+              assert len(matches) == 1, 'Expected one service: '+name
+              return matches[0]
+          for name in ('.NativeEngineHost', 'org.torproject.jni.TorService'):
+              node = service(name)
+              assert node.get(a+'exported') == 'false', name+' exported'
+              assert node.get(a+'process') in {':native_engine', package+':native_engine'}, name+' not isolated'
+          vpn = service('.VeylVpnService')
+          assert vpn.get(a+'process', app.get(a+'process', package)) == package, 'VPN owner not in main process'
+          assert vpn.get(a+'permission') == 'android.permission.BIND_VPN_SERVICE'
+          assert any(x.get(a+'name') == 'android.permission.POST_NOTIFICATIONS' for x in root.findall('uses-permission')), 'Notification permission missing'
+          print('Packaged manifest: isolated private native engine, protected VPN owner, notification permission verified.')
+          PY
           mkdir -p unsigned-candidate
           cp "$apk" unsigned-candidate/VeylRoute-Android-1.0.0-rc.2-unsigned.apk
           (cd unsigned-candidate && sha256sum *.apk > SHA256SUMS.txt)
