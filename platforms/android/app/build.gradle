@@ -4,6 +4,8 @@ plugins {
 }
 
 def qualifiedRelease = providers.gradleProperty('qualifiedAndroidRelease').orNull == 'true'
+def qualificationCandidate = providers.gradleProperty('androidQualificationCandidate').orNull == 'true'
+if (qualificationCandidate && qualifiedRelease) throw new GradleException('Qualification and qualified release modes are mutually exclusive')
 def signingValues = ['VEYLROUTE_KEYSTORE','VEYLROUTE_STORE_PASSWORD','VEYLROUTE_KEY_ALIAS','VEYLROUTE_KEY_PASSWORD'].collectEntries { [(it): System.getenv(it)] }
 if (qualifiedRelease && (signingValues.values().any { !it } || !file(signingValues['VEYLROUTE_KEYSTORE']).isFile())) {
     throw new GradleException('Qualified Android signing configuration is unavailable')
@@ -21,9 +23,10 @@ android {
         // Pinned HevSocks5Tunnel AAR declares API 29 minimum.
         minSdk 29
         targetSdk 36
-        versionCode qualifiedRelease ? 10008 : 10007
-        versionName qualifiedRelease ? '1.0.0' : '1.0.0-dev'
+        versionCode qualifiedRelease ? 10010 : (qualificationCandidate ? 10009 : 10007)
+        versionName qualifiedRelease ? '1.0.0' : (qualificationCandidate ? '1.0.0-rc.1' : '1.0.0-dev')
         buildConfigField 'boolean', 'QUALIFIED_RELEASE', 'false'
+        buildConfigField 'boolean', 'QUALIFICATION_CANDIDATE', 'false'
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
         ndk { abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64' }
     }
@@ -48,6 +51,8 @@ android {
     }
     buildTypes {
         release {
+            debuggable false
+            if (qualificationCandidate) buildConfigField 'boolean', 'QUALIFICATION_CANDIDATE', 'true'
             if (qualifiedRelease) {
                 signingConfig signingConfigs.production
                 buildConfigField 'boolean', 'QUALIFIED_RELEASE', 'true'
@@ -59,10 +64,10 @@ android {
     lint { abortOnError true }
 }
 
-// Release variants remain unavailable until the full v1.0 qualification gate passes.
+// An explicitly requested unsigned, non-debuggable qualification candidate is distinct from a qualified release.
 androidComponents {
     beforeVariants(selector().withBuildType("release")) { variant ->
-        if (!qualifiedRelease) variant.enable = false
+        if (!qualifiedRelease && !qualificationCandidate) variant.enable = false
     }
 }
 

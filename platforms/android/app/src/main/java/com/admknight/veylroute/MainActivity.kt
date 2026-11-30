@@ -141,7 +141,7 @@ class MainActivity : ComponentActivity() {
                             InfoCard("Connection setup", (if (routingMode == RoutingPolicy.SELECTED_APPS) "Selected apps only" else "System-wide") + " · " + BridgePolicy.label(bridgeMode))
                             if (bridgeDirty) Text("Save bridge changes before connecting.", color = accentColor)
                             if (networkDirty) Text("Save network policy before connecting.", color = accentColor)
-                            Button(onClick = { consentNotice = true }, enabled = !status.active && (BuildConfig.DEBUG || BuildConfig.QUALIFIED_RELEASE) && !bridgeDirty && !networkDirty && !checking && (routingMode != RoutingPolicy.SELECTED_APPS || torApps.isNotEmpty()), modifier = Modifier.fillMaxWidth()) { Text(if (BuildConfig.DEBUG) "Connect (development)" else "Connect") }
+                            Button(onClick = { consentNotice = true }, enabled = !status.active && (BuildConfig.DEBUG || BuildConfig.QUALIFICATION_CANDIDATE || BuildConfig.QUALIFIED_RELEASE) && !bridgeDirty && !networkDirty && !checking && (routingMode != RoutingPolicy.SELECTED_APPS || torApps.isNotEmpty()), modifier = Modifier.fillMaxWidth()) { Text(if (!BuildConfig.QUALIFIED_RELEASE) "Connect (test)" else "Connect") }
                             if (routingMode == RoutingPolicy.SELECTED_APPS && torApps.isEmpty()) Text("Choose apps on the Apps page first.", color = accentColor)
                             OutlinedButton(onClick = { stopNotice = true }, enabled = status.active && status.phase != Phase.STOPPING, modifier = Modifier.fillMaxWidth()) { Text(if (status.phase == Phase.STARTING) "Cancel connection" else "Stop VPN") }
                             OutlinedButton(onClick = { command(VeylVpnService.NEW_CIRCUIT) }, enabled = status.phase == Phase.TEST_ROUTING, modifier = Modifier.fillMaxWidth()) { Text("New Circuit") }
@@ -358,7 +358,7 @@ class MainActivity : ComponentActivity() {
                             OutlinedButton(onClick = { runCatching { startActivity(Intent(android.provider.Settings.ACTION_VPN_SETTINGS)) } }, modifier = Modifier.fillMaxWidth()) { Text("Android Always-on / lockdown settings") }
                             Text("Android controls Always-on and lockdown. Use system-wide without direct exceptions for lockdown. Crash and process-death behavior still requires qualification.", color = mutedColor)
                             OutlinedButton(onClick = { page = Page.HELP }, modifier = Modifier.fillMaxWidth()) { Text("Setup and troubleshooting") }
-                            InfoCard("Distribution", "Channel: ${BuildConfig.FLAVOR}. Release variants intentionally disabled.")
+                            InfoCard("Distribution", "Channel: ${BuildConfig.FLAVOR}. " + if (BuildConfig.QUALIFICATION_CANDIDATE) "Non-debuggable qualification candidate; not qualified for privacy." else if (BuildConfig.QUALIFIED_RELEASE) "Qualified release." else "Development build.")
                         }
                         Page.UPDATES -> {
                             InfoCard("Installed components", "Tor Android 0.4.9.17.1\nHevSocks5Tunnel 2.19.3\nIPtProxy 5.9.0\nApp ${BuildConfig.VERSION_NAME} · ${BuildConfig.VERSION_CODE}\nComponents are packaged with the application.")

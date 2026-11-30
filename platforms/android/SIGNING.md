@@ -1,40 +1,57 @@
-# Android signing continuity
+# Android production signing and qualification
 
-## Identity and separation
+## Approved policy
 
-- GitHub package: `com.admknight.veylroute`. Keep it unchanged; increment the version code for each successive installable candidate. The current code uses 10007 for development and reserves 10008 for a future qualified release; future version codes must be advanced as needed.
-- Existing development builds were signed by the standard runner debug key; the previous workflow did not retain that private key. Their exact installed signer is not confirmed. An old debug APK may require a one-time migration because an APK/certificate cannot recover its private key. Do not uninstall until settings have been preserved.
-- Persistent development signing uses a **dedicated VeylRoute development key** to sign the GitHub debug APK. These are controlled testing artifacts, not public releases. Do not use the production signing key for debuggable APKs.
-- Production GitHub signing and Google Play App Signing must be separately provisioned before stable release. With distinct development and production keys, a one-time migration to production is necessary unless a separately designed, supported signing-lineage migration is authorized and tested. For GitHub/Play interchangeability, use the same production app-signing certificate at initial Play enrollment and a separate Play upload key; otherwise treat the channels as separate install identities. No private key is included in repository source.
+Use a newly generated owner-controlled production certificate for non-debuggable qualification candidates and future stable GitHub releases. Retire the previous development keystore and its credentials; never reuse it for production. Do not publish any production-signed APK before the release acceptance gate. The package stays com.admknight.veylroute. Candidate version code 10009 (1.0.0-rc.1); planned stable version code 10010 or higher. Increment the candidate version code for every successive installable candidate and reserve a higher code for stable. Do not treat a successful signing job as runtime qualification. Existing debug installations may require one clean transition; do not uninstall before preserving relevant settings. Subsequent valid same-signer upgrades are intended to retain settings and must be tested. No desktop changes.
 
-## One-time secure owner provisioning
+## Owner provisioning (Android phone)
 
-Generate a unique PKCS#12 keystore locally using Android Studio or JDK keytool, with a strong private password and validity appropriate to the app lifetime. For example (interactive prompts, not command-line passwords):
+Install Termux from its official F-Droid distribution (https://f-droid.org/packages/com.termux/). Avoid mixing differently signed Termux distributions. In Termux run `pkg update` and `pkg install openjdk-21 gh gnupg`. If a package is unavailable, stop and resolve the package source before proceeding. Generate a fresh key in private app storage (never overwrite an existing key):
 
 ```sh
-keytool -genkeypair -storetype PKCS12 -keystore veylroute-development.p12 -alias veylroute-development -keyalg RSA -keysize 3072 -validity 10950
-keytool -list -v -storetype PKCS12 -keystore veylroute-development.p12 -alias veylroute-development
+umask 077
+mkdir -p "$HOME/veylroute-keys"
+cd "$HOME/veylroute-keys"
+if [ -e veylroute-production.p12 ]; then
+  echo "Existing key: do not overwrite"
+else
+  keytool -genkeypair -storetype PKCS12 -keystore veylroute-production.p12 -alias veylroute-production -keyalg RSA -keysize 3072 -validity 10950 -dname "CN=VeylRoute, O=VeylRoute"
+fi
+keytool -list -v -storetype PKCS12 -keystore veylroute-production.p12 -alias veylroute-production
 ```
 
-Keep the keystore outside the repository; make an encrypted, recoverable owner-controlled backup. Do not send the key or passwords through chat, issues, logs or artifacts.
+Choose a strong unique password at the interactive prompt, and retain encrypted, independently recoverable backups of the keystore and password before using it. Termux data is deleted by uninstall. Never send key/password to chat, commit them to Git or use an online key generator.
 
-In repository Settings > Environments, create **android-development-signing**. Restrict deployment branches to `develop/android`; optionally require trusted reviewer approval. Add environment secrets:
+At https://github.com/admknight/VeylRoute/settings/environments create environment `android-production-signing`, restrict deployment to exactly `develop/android` and configure a trusted reviewer if supported. Then authenticate GitHub CLI on your own phone via `gh auth login`; follow the device-login prompts, use the account authorized to administer this repository, and do not share the code/token.
 
-| Secret | Value |
-| --- | --- |
-| VEYLROUTE_DEV_KEYSTORE_B64 | Base64 encoding of the keystore bytes |
-| VEYLROUTE_DEV_STORE_PASSWORD | Store password |
-| VEYLROUTE_DEV_KEY_ALIAS | Actual key alias |
-| VEYLROUTE_DEV_KEY_PASSWORD | Key password (normally the same as the store password for PKCS12) |
+```sh
+export GH_REPO=admknight/VeylRoute
+cd "$HOME/veylroute-keys"
+base64 -w 0 veylroute-production.p12 | gh secret set VEYLROUTE_PROD_KEYSTORE_B64 --env android-production-signing
+gh secret set VEYLROUTE_PROD_STORE_PASSWORD --env android-production-signing
+printf '%s' veylroute-production | gh secret set VEYLROUTE_PROD_KEY_ALIAS --env android-production-signing
+gh secret set VEYLROUTE_PROD_KEY_PASSWORD --env android-production-signing
+gh secret set VEYLROUTE_RC_BUNDLE_PASSWORD --env android-production-signing
+gh variable set VEYLROUTE_PROD_CERT_SHA256 --env android-production-signing
+```
 
-Add an environment variable **VEYLROUTE_DEV_CERT_SHA256** with the certificate SHA-256 fingerprint from keytool. Colons and case are normalized. This fingerprint is public, not a password. If using GitHub CLI on a trusted local shell, pipe base64 into `gh secret set VEYLROUTE_DEV_KEYSTORE_B64 --repo admknight/VeylRoute --env android-development-signing`; use interactive secret entry for passwords. Do not echo any private data in a log. Do not replace the pinned fingerprint or key without explicit owner authorization.
+Use the keystore password for both store and key password with PKCS12. The bundle password is a DIFFERENT strong passphrase (at least 20 characters); it is needed to decrypt the testing artifact. The public SHA-256 variable is the certificate fingerprint from keytool, not the private key. Password entry is interactive; no secret appears in shell history. Stop on any error. Remove the retired development environment secrets if provisioned. Do not replace the production key or fingerprint later without a supported migration.
 
-## CI and acceptance
+## Build and qualification
 
-The ordinary two-variant debug build remains available for engineering; it must not be mistaken for the persistent-signed candidate. The signing job operates only on the repository's trusted Android branch, not on pull requests, and consumes the exact same-run GitHub development APK. It does not execute application build scripts with signing credentials. A wholly unprovisioned environment skips signed artifact production with a clear notice; partial settings, bad certificate or altered identity fail signing. The temporary keystore is deleted on exit. The signed artifact contains only the APK, hash, public fingerprint, package/version metadata and development warning. It is never a production release.
+Ordinary CI runs debug variants and on trusted develop/android pushes builds an unsigned non-debuggable GitHub release candidate. The signing job is manual-only, restricted to develop/android and the production environment. It does not check out or execute Gradle/application source with the production secret; it consumes the unsigned candidate from the same run. It rejects missing credentials, the retired development certificate, certificate mismatch, unexpected package/version, and debuggable manifests. No public stable release or Play release is created. The signed APK is encrypted before artifact upload because public repository workflow artifacts are readable by signed-in users with repository access. Temporary signing files are removed. The encryption passphrase stays with the owner.
 
-Run two successive signed builds, verify the same certificate SHA-256, increasing version codes and unchanged package ID. Stop the VPN, install the newer APK over the older persistent-signed APK, and confirm the existing settings, encrypted bridge store, app selection and profile data remain available. Android Keystore state can be lost after uninstall; verify the upgrade path without uninstalling. Verify mismatched-signer and downgrade rejection separately. Device upgrade retention is not proven by CI signature verification alone.
+Manually run the Android workflow on develop/android (Actions > Android v1.0 development build > Run workflow). Approve the production environment if required. Download artifact VeylRoute-Android-encrypted-qualification. In Termux use `gh run download RUN_ID -R admknight/VeylRoute -n VeylRoute-Android-encrypted-qualification`, then:
 
-Production signing must retain its existing explicit qualification gate. Do not use any development key as a production or Play upload key.
+```sh
+umask 077
+gpg --output candidate.tar --decrypt VeylRoute-Android-qualification.tar.gpg
+mkdir -p candidate
+tar -xf candidate.tar -C candidate
+(cd candidate && sha256sum -c SHA256SUMS.txt)
+cat candidate/IDENTITY.txt
+```
 
-Reference: https://developer.android.com/studio/publish/app-signing
+Enter the separate bundle passphrase when prompted. Compare the identity certificate to the owner-generated fingerprint. Transfer only the APK to device Downloads or open via your device file manager; do not move private keys to shared storage except as an encrypted backup under your control. Test in-place installation, retention, routing and leak behavior per DEVICE-ACCEPTANCE.md before publication. Android may require installer permission. GitHub stable updates must be signed by the same production key; Google Play App Signing requires a separate upload key and explicit enrollment using the same app-signing identity if channel interchangeability is desired. Do not use the retired development key.
+
+References: https://developer.android.com/studio/publish/app-signing ; https://cli.github.com/manual/gh_secret_set ; https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts

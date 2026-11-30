@@ -1,6 +1,6 @@
 # Android v1.0.0 device acceptance — build 10004
 
-Development APK only. Do not rely on it for privacy before independent verification. Install only the GitHub variant for controlled testing, stop any active VPN before replacing it, and report build number. Use the persistent-signed GitHub development artifact once provisioned. Earlier runner-generated debug APKs may have incompatible certificates; do not uninstall until necessary settings have been preserved. The transition to a new signing identity may require a one-time clean install. Subsequent same-signer upgrades must preserve settings. Do not share private bridge lines.
+Development APK only. Do not rely on it for privacy before independent verification. Install only the GitHub variant for controlled testing, stop any active VPN before replacing it, and report build number. Use the non-debuggable production-signed qualification candidate once provisioned. Earlier runner-generated debug APKs may have incompatible certificates; do not uninstall until necessary settings have been preserved. The transition to a new signing identity may require a one-time clean install. Subsequent same-signer upgrades must preserve settings. Do not share private bridge lines.
 
 Record result and device OS for each check:
 1. Install, setup guide, readable UI, permissions, app/exit selection; cancel at startup and restore ordinary connectivity.

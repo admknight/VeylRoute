@@ -114,7 +114,7 @@ class VeylVpnService : VpnService() {
     }
 
     private fun startSession() {
-        if ((!BuildConfig.DEBUG && !BuildConfig.QUALIFIED_RELEASE) || prepare(this) != null) {
+        if ((!BuildConfig.DEBUG && !BuildConfig.QUALIFICATION_CANDIDATE && !BuildConfig.QUALIFIED_RELEASE) || prepare(this) != null) {
             getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(SESSION_REQUESTED, false).commit()
             publish(Phase.ERROR, "Development VPN is unavailable or permission was not granted.")
             stopSelf()
