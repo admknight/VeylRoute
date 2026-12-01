@@ -589,12 +589,15 @@ class MainActivity : ComponentActivity() {
                         Page.SETTINGS -> {
                             var haptics by remember { mutableStateOf(prefs.getBoolean(HAPTICS_PREF, true)) }
                             var rotationOpen by rememberSaveable { mutableStateOf(false) }
+                            var holdOpen by rememberSaveable { mutableStateOf(false) }
+                            var exitHold by remember(settingsRevision) { mutableIntStateOf(ExitHoldPolicy.validate(prefs.getInt(ExitHoldPolicy.PREF, ExitHoldPolicy.DEFAULT))) }
                             var blockAds by remember(settingsRevision) { mutableStateOf(prefs.getBoolean(NetworkPolicy.ADS_PREF, false)) }
                             ListGroup("Connection", listOf(
                                 GroupLink("Connection methods", BridgePolicy.label(bridgeMode)) { navigate(Page.BRIDGES) },
                                 GroupSwitch("Reconnect automatically", "After network changes or if the engine stops", autoReconnect, enabled = !status.active) {
                                     autoReconnect = it; prefs.edit().putBoolean(VeylVpnService.AUTO_RECONNECT, it).apply() },
                                 GroupLink("New circuit automatically", if (rotation == 0) "Off" else "Every $rotation minutes") { rotationOpen = !rotationOpen },
+                                GroupLink("Keep same exit IP for", ExitHoldPolicy.label(exitHold)) { holdOpen = !holdOpen },
                                 GroupSwitch("Block ads and trackers", if (status.active) "Applies on next connection" else "Built-in list of about 80,000 domains", blockAds) {
                                     blockAds = it; prefs.edit().putBoolean(NetworkPolicy.ADS_PREF, it).apply() }
                             ))
@@ -604,6 +607,15 @@ class MainActivity : ComponentActivity() {
                                     RadioButton(selected=rotation == interval,enabled=!status.active,onClick=null)
                                 }
                             }; row })
+                            if (holdOpen) {
+                                ListGroup(null, ExitHoldPolicy.allowed.map { m -> val row: @Composable () -> Unit = {
+                                    Row(Modifier.fillMaxWidth().heightIn(min=52.dp).selectable(selected=exitHold == m,enabled=!status.active,role=Role.RadioButton,onClick={ exitHold = m; prefs.edit().putInt(ExitHoldPolicy.PREF, m).apply() }).padding(horizontal=16.dp),verticalAlignment=Alignment.CenterVertically) {
+                                        Text(ExitHoldPolicy.label(m),modifier=Modifier.weight(1f))
+                                        RadioButton(selected=exitHold == m,enabled=!status.active,onClick=null)
+                                    }
+                                }; row })
+                                Text("Tor moves new connections to a fresh exit after this time. Longer keeps logins steadier but makes your activity easier to link. Applies on next connection.", color = mutedColor, style = MaterialTheme.typography.bodySmall)
+                            }
                             ListGroup("App", listOf(
                                 GroupLink("Appearance", appearance.title + if (VeylThemePolicy.useWallpaper(android.os.Build.VERSION.SDK_INT, wallpaperColors)) " \u00b7 Wallpaper colors" else " \u00b7 VeylRoute colors") { navigate(Page.APPEARANCE) },
                                 GroupLink("Connection notification", "Status, Disconnect button and quick tile") {

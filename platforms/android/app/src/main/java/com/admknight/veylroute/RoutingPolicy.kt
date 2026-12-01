@@ -48,7 +48,7 @@ object RoutingPolicy {
     fun torConfig(countries: Set<String>, geoip: String?, geoip6: String?, bridgeMode: String = BridgePolicy.DIRECT, bridges: List<String> = emptyList(), bridgePort: Int? = null): String =
         torConfig(countries, geoip, geoip6, bridgeMode, bridges, if (bridgePort == null) emptyMap() else mapOf(bridgeMode to bridgePort))
 
-    fun torConfig(countries: Set<String>, geoip: String?, geoip6: String?, bridgeMode: String, bridges: List<String>, bridgePorts: Map<String, Int>): String {
+    fun torConfig(countries: Set<String>, geoip: String?, geoip6: String?, bridgeMode: String, bridges: List<String>, bridgePorts: Map<String, Int>, exitHoldMinutes: Int = ExitHoldPolicy.DEFAULT): String {
         require(countries.all(isoCountries::contains))
         fun quote(path: String): String {
             require(path.none { it == '\n' || it == '\r' || it == '"' || it == '\\' })
@@ -60,6 +60,7 @@ object RoutingPolicy {
             appendLine("ClientOnly 1")
             appendLine("SafeLogging 1")
             appendLine("Log notice stdout")
+            appendLine(ExitHoldPolicy.torLine(exitHoldMinutes))
             BridgePolicy.torLines(bridgeMode, bridges, bridgePorts).forEach { appendLine(it) }
             if (countries.isNotEmpty()) {
                 require(!geoip.isNullOrBlank() && !geoip6.isNullOrBlank())

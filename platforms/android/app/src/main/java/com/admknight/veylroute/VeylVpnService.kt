@@ -73,6 +73,9 @@ class VeylVpnService : VpnService() {
     private var networkPolicy = NetworkPolicy(DnsMode.MAPPED, emptySet())
     private var autoReconnect = true
     private var rotationMinutes = 0
+    private var exitHoldMinutes = ExitHoldPolicy.DEFAULT
+    /** When to re-check the exit IP so Home matches what sites see after Tor swaps circuits. */
+    private var nextRecheck: Long? = null
     private var nextRotation: Long? = null
     private var watcher: UnderlyingNetworkWatcher? = null
     private var underlying: Set<android.net.Network>? = null
@@ -125,6 +128,7 @@ class VeylVpnService : VpnService() {
             val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
             autoReconnect = prefs.getBoolean(AUTO_RECONNECT, true)
             rotationMinutes = RotationPolicy.validate(prefs.getInt(RotationPolicy.PREF, 0))
+            exitHoldMinutes = ExitHoldPolicy.validate(prefs.getInt(ExitHoldPolicy.PREF, ExitHoldPolicy.DEFAULT))
             networkPolicy = ConnectionSettings.network(prefs)
             val countries = RoutingPolicy.chooseExits(RoutingPolicy.countries(prefs.getString(EXITS, "") ?: ""), prefs.getBoolean(RANDOM_EXIT, false))
             SessionState.resetDiagnostics(countries)
@@ -224,7 +228,7 @@ class VeylVpnService : VpnService() {
         val attempts = automaticAttempts
         SessionState.transports(if (attempts != null) "Automatic: " + attempts.current + " (" + attempts.position + "/" + attempts.total + ")"
             else if (bridge.mode == BridgePolicy.DIRECT) "Direct Tor" else "Selected bridge: " + ports.keys.joinToString())
-        val fullConfig = RoutingPolicy.torConfig(sessionCountries, geoip, geoip6, bridge.mode, bridge.lines, ports)
+        val fullConfig = RoutingPolicy.torConfig(sessionCountries, geoip, geoip6, bridge.mode, bridge.lines, ports, exitHoldMinutes)
         if (stopping.get()) { client.retire(); return }
         client.startTor(automaticAttempts?.initialConfig(fullConfig) ?: fullConfig)
         startedAt = android.os.SystemClock.elapsedRealtime()
@@ -444,6 +448,13 @@ class VeylVpnService : VpnService() {
                 }
             }
             if (nextRotation == null) nextRotation = RotationPolicy.next(android.os.SystemClock.elapsedRealtime(), rotationMinutes)
+            val nowMs = android.os.SystemClock.elapsedRealtime()
+            if (!forwarding) nextRecheck = null
+            else if (nextRecheck == null) nextRecheck = nowMs + exitHoldMinutes * 60_000L + 20_000L
+            else if (nowMs >= nextRecheck!! && !probeBusy.get() && !afterCircuitPending && !autoProbePending) {
+                nextRecheck = nowMs + exitHoldMinutes * 60_000L + 20_000L
+                probeExit(false)
+            }
             if (afterCircuitPending && !probeBusy.get()) {
                 afterCircuitPending = false
                 probeExit(true)
@@ -562,6 +573,7 @@ class VeylVpnService : VpnService() {
         autoProbePending = false
         afterCircuitPending = false
         nextRotation = null
+        nextRecheck = null
         runCatching { policyProxy?.close() }
         policyProxy = null
         forwarding = false
