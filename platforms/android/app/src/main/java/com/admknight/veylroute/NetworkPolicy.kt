@@ -15,7 +15,7 @@ enum class DnsMode(val title: String, val host: String?, val path: String?) {
     }
 }
 
-data class NetworkPolicy(val dns: DnsMode, val bypass: Set<String>, val customDoh: String? = null) {
+data class NetworkPolicy(val dns: DnsMode, val bypass: Set<String>, val customDoh: String? = null, val blockAds: Boolean = false) {
     private val endpoint = if (customDoh.isNullOrBlank()) null else parseDoh(customDoh)
     val dohHost: String? get() = if (dns == DnsMode.CUSTOM) endpoint?.host else dns.host
     val dohPath: String? get() = if (dns == DnsMode.CUSTOM) endpoint?.rawPath else dns.path
@@ -33,6 +33,7 @@ data class NetworkPolicy(val dns: DnsMode, val bypass: Set<String>, val customDo
         const val DNS_PREF = "dns_policy"
         const val HOST_PREF = "direct_https_hosts"
         const val CUSTOM_DOH_PREF = "custom_doh_endpoint"
+        const val ADS_PREF = "block_ads"
         fun parseDoh(text: String): URI {
             require(text.length in 12..512 && text.all { it.code in 33..126 }) { "Invalid HTTPS DNS endpoint." }
             val uri = runCatching { URI(text) }.getOrElse { throw IllegalArgumentException("Invalid HTTPS DNS endpoint.") }

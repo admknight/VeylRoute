@@ -21,7 +21,8 @@ object ConnectionSettings {
     fun network(p: SharedPreferences): NetworkPolicy = NetworkPolicy(
         DnsMode.parse(p.getString(NetworkPolicy.DNS_PREF, DnsMode.MAPPED.name) ?: DnsMode.MAPPED.name),
         NetworkPolicy.hosts(p.getString(NetworkPolicy.HOST_PREF, "") ?: ""),
-        p.getString(NetworkPolicy.CUSTOM_DOH_PREF, null)?.takeIf { it.isNotBlank() })
+        p.getString(NetworkPolicy.CUSTOM_DOH_PREF, null)?.takeIf { it.isNotBlank() },
+        p.getBoolean(NetworkPolicy.ADS_PREF, false))
     fun read(context: Context): ConnectionPreferences {
         val p = prefs(context)
         val network = network(p)

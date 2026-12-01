@@ -29,7 +29,8 @@ import java.util.Locale
 
 @Composable internal fun HomeDashboard(status: SessionStatus, method: String, routing: String, countries: String,
     canConnect: Boolean, disabledReason: String?, connect: () -> Unit, stop: () -> Unit, newCircuit: () -> Unit,
-    navigate: (Page) -> Unit, windowHeight: Dp, locationDetail: String = "Exit country \u00b7 tap to change") {
+    navigate: (Page) -> Unit, windowHeight: Dp, locationDetail: String = "Exit country \u00b7 tap to change",
+    fixSettings: (() -> Unit)? = null) {
     var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
     LaunchedEffect(status.active) { while (status.active) { now = SystemClock.elapsedRealtime(); delay(1000) } }
     val start = SessionState.sessionStarted.value
@@ -65,7 +66,12 @@ import java.util.Locale
     Column(Modifier.fillMaxWidth().padding(top = 8.dp).testTag("home_connection"), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(label, color = stateColor, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge, letterSpacing = 1.4.sp)
         Text(headline, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
-        Text(subline, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyMedium)
+        if (status.phase == Phase.IDLE && !canConnect && fixSettings != null) {
+            // Unsaved settings block connecting: take the user straight to the page that needs saving.
+            FilledTonalButton(onClick = fixSettings, modifier = Modifier.testTag("home_fix_settings")) {
+                Text(subline, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyMedium)
+            }
+        } else Text(subline, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyMedium)
         if (status.phase == Phase.STARTING) ConnectionTimeline(SessionState.bootstrapStep.value, stateColor)
         Spacer(Modifier.height(14.dp))
         val recovering = status.phase == Phase.BLOCKED &&
@@ -110,6 +116,13 @@ import java.util.Locale
                     Column(Modifier.weight(1f)) {
                         Text("Your Tor IP", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(SessionState.exitIp.value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        when (SessionState.torVerified.value) {
+                            true -> Text("\u2713 Verified by check.torproject.org", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold,
+                                color = Color(StateColors.argb(StateColors.State.CONNECTED, dark)), modifier = Modifier.testTag("home_tor_verified"))
+                            false -> Text("! Not confirmed as Tor \u00b7 see Diagnostics", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold,
+                                color = Color(StateColors.argb(StateColors.State.CONNECTING, dark)))
+                            null -> Text("Checking with check.torproject.org\u2026", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                         SessionState.traffic.value?.let { Text("\u2191 ${readableBytes(it.sent)}  \u2193 ${readableBytes(it.received)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     }
                     FilledTonalButton(onClick = newCircuit) { Text("New circuit") }

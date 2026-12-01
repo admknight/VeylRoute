@@ -8,6 +8,6 @@ internal object AdaptiveLayoutPolicy {
         contentWidthDp >= 660f && fontScale <= 1.3f
     fun contentMaxWidth(wideDashboard: Boolean): Float = if (wideDashboard) 1000f else 680f
     fun pagePadding(widthDp: Float): Float = when { widthDp < 360f -> 12f; widthDp >= 840f -> 24f; else -> 18f }
-    fun listHeight(heightDp: Float): Float = (heightDp * .46f).coerceIn(140f, 420f)
+    fun listHeight(heightDp: Float): Float = (heightDp * .68f).coerceIn(220f, 640f)
     fun powerSize(widthDp: Float, heightDp: Float): Float = minOf(widthDp * .40f, heightDp * .36f).coerceIn(88f, 148f)
 }

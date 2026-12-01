@@ -27,6 +27,9 @@ class RoutingPolicyTest {
         assertTrue(cfg.contains("SocksPort auto"))
         assertTrue(cfg.contains("HTTPTunnelPort 0"))
         assertFalse(RoutingPolicy.torConfig(emptySet(), null, null).contains("ExitNodes"))
+        assertTrue(RoutingPolicy.torConfig(emptySet(), null, null).contains("MaxCircuitDirtiness 600\n"))
+        assertTrue(RoutingPolicy.torConfig(emptySet(), null, null, BridgePolicy.DIRECT, emptyList(), emptyMap(), 60).contains("MaxCircuitDirtiness 3600\n"))
+        assertEquals(10, ExitHoldPolicy.validate(7))
     }
     @Test fun requiresCircuitBootstrapAndLoopbackPort() {
         assertTrue(RoutingPolicy.torReady("NOTICE BOOTSTRAP PROGRESS=100 TAG=done", "1", 9050))

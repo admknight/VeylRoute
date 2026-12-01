@@ -12,6 +12,10 @@ GEOIP_FILES = (
     ("geoip", 9895356, "268ae8a544cd6175f2a8aa5501bcbe191ec47562", "f4c082786dcf75f97c49c99a9dcb223f7db41ff625359fe3f2bfbd03e6ee0b3d"),
     ("geoip6", 16342488, "8771aa3058e386d645113da537a394231e5a191b", "609d6c039be905a1b9900df487235d600f62d08ca07612dacbd5c59cea648502"),
 )
+# Ad and tracker blocklist (StevenBlack unified hosts, MIT), pinned by commit and SHA-256.
+ADBLOCK = ROOT / "app" / "src" / "main" / "assets" / "adblock"
+ADBLOCK_REV = "530c7dc68775478f7260c20dd943018a35c65595"
+ADBLOCK_SHA256 = "e81e4f7c7bdbca3038eddefb35e32059929a8386be0a317f9f5d86a5bf68e35a"
 ARTIFACTS = (
     ("tor-android-0.4.9.17.1.aar",
      "https://raw.githubusercontent.com/guardianproject/gpmaven/master/info/guardianproject/tor-android/0.4.9.17.1/tor-android-0.4.9.17.1.aar",
@@ -38,6 +42,27 @@ def digest(path):
 def git_blob_digest(data):
     # Git object identity of the pinned upstream source, not an assertion of a release signature.
     return hashlib.sha1(f"blob {len(data)}\0".encode("ascii") + data).hexdigest()
+
+def fetch_adblock():
+    """Verify the pinned hosts file, then keep only its blocked domain names."""
+    url = f"https://raw.githubusercontent.com/StevenBlack/hosts/{ADBLOCK_REV}/hosts"
+    with urllib.request.urlopen(url, timeout=120) as response:
+        data = response.read(8 * 1024 * 1024 + 1)
+    if len(data) > 8 * 1024 * 1024 or hashlib.sha256(data).hexdigest() != ADBLOCK_SHA256:
+        raise SystemExit("adblock list verification failed")
+    domains = set()
+    for line in data.decode("utf-8").splitlines():
+        parts = line.split("#", 1)[0].split()
+        if len(parts) >= 2 and parts[0] == "0.0.0.0" and parts[1] != "0.0.0.0":
+            name = parts[1].strip().lower().rstrip(".")
+            if name and all(c.isalnum() or c in "-._" for c in name) and "." in name:
+                domains.add(name)
+    if len(domains) < 10000:
+        raise SystemExit("adblock list unexpectedly small")
+    ADBLOCK.mkdir(parents=True, exist_ok=True)
+    (ADBLOCK / "domains.txt").write_text("\n".join(sorted(domains)) + "\n", encoding="ascii")
+    print(f"adblock: {len(domains)} domains")
+
 
 def fetch_geoip():
     GEOIP.mkdir(parents=True, exist_ok=True)
@@ -91,3 +116,4 @@ def main():
 if __name__ == "__main__":
     main()
     fetch_geoip()
+    fetch_adblock()

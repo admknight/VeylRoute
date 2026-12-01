@@ -55,7 +55,10 @@ object SessionState {
         exitIp.value = "Not checked"
         probe.value = message
     } }
+    /** Result of the automatic check.torproject.org check for this connection (null = not checked yet). */
+    val torVerified = mutableStateOf<Boolean?>(null)
     fun probeResult(result: ExitResult, afterCircuit: Boolean) { handler.post {
+        torVerified.value = result.isTor
         exitIp.value = ExitProbeDisplay.ip(result)
         probe.value = ExitProbeDisplay.summary(result, afterCircuit, beforeCircuit.value)
     } }
@@ -63,7 +66,7 @@ object SessionState {
         handler.post {
             if (status.value != next) {
                 status.value = next
-                if (!next.active) { traffic.value = null; sessionStarted.value = 0L; sessionTransports.value = "Not connected"; exitIp.value = "Not checked"; beforeCircuit.value = "Not checked"; probe.value = "No active routing session." }
+                if (!next.active) { torVerified.value = null; traffic.value = null; sessionStarted.value = 0L; sessionTransports.value = "Not connected"; exitIp.value = "Not checked"; beforeCircuit.value = "Not checked"; probe.value = "No active routing session." }
                 if (lastDetail != next.detail) {
                     val severity = if (next.phase in setOf(Phase.ERROR,Phase.BLOCKED)) "WARN" else "INFO"
                     events.value = (listOf("${LocalTime.now().format(clockFormat)} [$severity] ${next.detail}") + events.value).take(100)

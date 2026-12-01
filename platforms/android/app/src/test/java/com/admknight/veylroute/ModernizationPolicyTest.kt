@@ -56,7 +56,7 @@ object ModernizationChecks {
         ok("medium and expanded windows use navigation rail") { AdaptiveLayoutPolicy.useRail(600f, 500f, 1f) && AdaptiveLayoutPolicy.useRail(1200f, 800f, 1f) }
         ok("short landscape or enlarged text avoids cramped rail") { !AdaptiveLayoutPolicy.useRail(840f, 320f, 1f) && !AdaptiveLayoutPolicy.useRail(840f, 400f, 1.8f) }
         ok("wide dashboard splits but enlarged text stays stacked") { AdaptiveLayoutPolicy.splitDashboard(680f,1f) && !AdaptiveLayoutPolicy.splitDashboard(680f,1.8f) && !AdaptiveLayoutPolicy.splitDashboard(320f,1f) }
-        ok("list and connection control sizes remain bounded") { AdaptiveLayoutPolicy.listHeight(280f)==140f && AdaptiveLayoutPolicy.listHeight(1200f)==420f && AdaptiveLayoutPolicy.powerSize(200f,280f)==88f && AdaptiveLayoutPolicy.powerSize(800f,1000f)==148f }
+        ok("list and connection control sizes remain bounded") { AdaptiveLayoutPolicy.listHeight(280f)==220f && AdaptiveLayoutPolicy.listHeight(1200f)==640f && AdaptiveLayoutPolicy.powerSize(200f,280f)==88f && AdaptiveLayoutPolicy.powerSize(800f,1000f)==148f }
         ok("page padding follows usable width") { AdaptiveLayoutPolicy.pagePadding(320f)==12f && AdaptiveLayoutPolicy.pagePadding(400f)==18f && AdaptiveLayoutPolicy.pagePadding(840f)==24f }
         ok("Material You is supported only on Android 12 and later") { !VeylThemePolicy.supportsWallpaper(29) && !VeylThemePolicy.supportsWallpaper(30) && VeylThemePolicy.supportsWallpaper(31) && VeylThemePolicy.supportsWallpaper(36) }
         ok("wallpaper colors respect explicit choice and older-device fallback") { !VeylThemePolicy.useWallpaper(30,true) && !VeylThemePolicy.useWallpaper(36,false) && VeylThemePolicy.useWallpaper(31,true) }

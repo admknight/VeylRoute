@@ -49,7 +49,7 @@ class ScreenNavigationTest {
         compose.onNodeWithTag("map_selection").assertTextContains("Select",substring=true)
         tab("PRIVACY")
         link("App routing")
-        compose.onNodeWithText("Routing mode").assertExists()
+        compose.onNodeWithText("Search installed apps").assertExists()
         back()
         link("DNS & website rules")
         compose.onNodeWithText("DNS policy").assertExists()

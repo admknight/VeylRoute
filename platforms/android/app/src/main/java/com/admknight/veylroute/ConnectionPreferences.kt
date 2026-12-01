@@ -6,6 +6,16 @@ import java.util.Locale
 /** Shared, bounded settings model. No Android/Compose dependency. */
 enum class Appearance(val title: String) { SYSTEM("System default"), DARK("Dark"), LIGHT("Light") }
 
+/** How long Tor reuses a circuit (same exit IP) for new connections. Tor's default is 10 minutes. */
+object ExitHoldPolicy {
+    const val PREF = "exit_hold_minutes"
+    const val DEFAULT = 10
+    val allowed = listOf(10, 30, 60)
+    fun validate(minutes: Int): Int = if (minutes in allowed) minutes else DEFAULT
+    fun torLine(minutes: Int): String = "MaxCircuitDirtiness " + validate(minutes) * 60
+    fun label(minutes: Int): String = when (validate(minutes)) { 10 -> "10 minutes (Tor default)"; 60 -> "1 hour"; else -> "$minutes minutes" }
+}
+
 object RotationPolicy {
     const val PREF = "circuit_rotation_minutes"
     val allowed = listOf(0, 5, 10, 15, 30, 60)

@@ -37,6 +37,33 @@ class DnsCache(
             ((buf[at].toLong() and 0xFF) shl 24) or ((buf[at + 1].toLong() and 0xFF) shl 16) or
                 ((buf[at + 2].toLong() and 0xFF) shl 8) or (buf[at + 3].toLong() and 0xFF)
 
+        /** The queried name of a single-question query, or null if malformed. */
+        fun questionName(query: ByteArray): String? {
+            if (query.size < 17 || u16(query, 4) != 1) return null
+            val labels = ArrayList<String>()
+            var pos = 12
+            while (pos < query.size) {
+                val len = query[pos].toInt() and 0xFF
+                if (len == 0) return labels.joinToString(".").takeIf { it.isNotEmpty() }
+                if (len and 0xC0 != 0 || pos + 1 + len > query.size || labels.size > 127) return null
+                labels.add(String(query, pos + 1, len, Charsets.US_ASCII))
+                pos += 1 + len
+            }
+            return null
+        }
+
+        /** NXDOMAIN answer to [query]: same ID and question, no records. */
+        fun nxdomain(query: ByteArray): ByteArray {
+            val end = skipName(query, 12)
+            require(end > 0 && end + 4 <= query.size)
+            val out = query.copyOf(end + 4)
+            out[2] = ((query[2].toInt() and 0x79) or 0x80).toByte() // QR=1, keep opcode and RD, clear AA/TC
+            out[3] = 0x83.toByte() // RA=1, RCODE=3 (name does not exist)
+            out[4] = 0; out[5] = 1
+            for (i in 6..11) out[i] = 0
+            return out
+        }
+
         /** Cache key: the single question (name, type, class) plus the RD and CD flags. */
         internal fun key(query: ByteArray): String? {
             if (query.size < 17 || u16(query, 4) != 1) return null
