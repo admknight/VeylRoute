@@ -6,7 +6,7 @@ import android.content.Context
  * Bundled ad and tracker blocklist (StevenBlack unified hosts, MIT, pinned at build time).
  * Never downloaded at runtime. A name is blocked when it or any parent domain is listed.
  */
-internal class AdBlockList(private val domains: Set<String>) {
+class AdBlockList(private val domains: Set<String>) {
     val size: Int get() = domains.size
 
     fun blocks(host: String?): Boolean {
