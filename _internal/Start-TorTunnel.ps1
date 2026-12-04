@@ -150,8 +150,17 @@ try {
     Assert-TTPortsFree -Settings $settings
     if ($settings.RoutingMode -eq 'systemwide') { Assert-TTDohSupport }
 
-    $bridgeConfig = Get-TTBridgeConfig -Root $Root
+    $bridgeConfig = Get-TTBridgeConfig -Root $Root -Settings $settings -Layout $layout
     $generated = New-TTGeneratedTorrc -Root $Root -Layout $layout -Settings $settings -BridgeConfig $bridgeConfig
+    # Direct Tor, Snowflake and WebTunnel reach addresses that are not known in advance, so tor.exe and
+    # lyrebird themselves use the physical network (per-app WFP route policy) and are permitted by the
+    # kill switch. Every other program still goes through Tor.
+    $engineApps = @()
+    if ($settings.RoutingMode -eq 'systemwide' -and $bridgeConfig.EngineDirect) {
+        $engineApps = @([pscustomobject]@{ Name='Tor engine'; Path=[string]$layout.TorExe })
+        if ($bridgeConfig.UseBridges) { $engineApps += [pscustomobject]@{ Name='Tor bridge transport'; Path=[string]$generated.PtExecPath } }
+    }
+    $engineCheckPaths = @($engineApps | ForEach-Object { if ($_.Name -eq 'Tor bridge transport') { [string]$layout.Lyrebird } else { [string]$_.Path } })
 
     Write-Host ''
     Write-Host '[0/10] Preflight checks...' -ForegroundColor Yellow
@@ -189,7 +198,7 @@ try {
         if ($settings.KillSwitch) {
             # Validate the complete WFP kill-switch transaction now (aborted, nothing applied),
             # so an unsupported system fails before Tor, routes or DNS are touched.
-            [void](Install-TTKillSwitch -TunnelInterfaceIndex $physicalIndex -BridgeIPv4 @($bridgeConfig.IPs) -ExcludedAppPaths @($excludedApps|ForEach-Object{[string]$_.Path}) -AllowLan ([bool]$settings.KillSwitchAllowLan) -DryRun)
+            [void](Install-TTKillSwitch -TunnelInterfaceIndex $physicalIndex -BridgeIPv4 @($bridgeConfig.IPs) -ExcludedAppPaths (@($excludedApps|ForEach-Object{[string]$_.Path}) + $engineCheckPaths) -AllowLan ([bool]$settings.KillSwitchAllowLan) -DryRun)
             if ([VeylRouteNative.WfpKillSwitch]::Count() -gt 0) { throw 'Kill-switch filters from an earlier session are still installed. Use Recover before connecting.' }
         }
         if ($excludedApps.Count -gt 0) {
@@ -223,6 +232,7 @@ try {
     Write-Host "Internet adapter : $physicalAlias (ifIndex $physicalIndex)"
     Write-Host "Gateway          : $gateway"
     Write-Host "Wintun IPv4      : $tunIP/24"
+    Write-Host "Connection       : $($bridgeConfig.Method) ($(@($bridgeConfig.Transports) -join ', '))"
     Write-Host "Bridge count     : $($bridgeConfig.Lines.Count)"
     Write-Host "Exit countries   : $(($settings.ExitCountries -join ',').ToUpperInvariant())"
     Write-Host "Routing mode     : $($settings.RoutingMode)"
@@ -314,7 +324,8 @@ try {
 
     Write-Host ''
     Assert-TTNotCancelled
-    Write-Host '[1/10] Starting Tor through obfs4...' -ForegroundColor Yellow
+    $methodName = @{ bridges='your bridges'; builtin='built-in bridges'; snowflake='Snowflake'; direct='a direct Tor connection' }[[string]$bridgeConfig.Method]
+    Write-Host "[1/10] Starting Tor through $methodName..." -ForegroundColor Yellow
 
     Install-TTTorPtExecShim -SourcePath $generated.PtSourcePath -ExecPath $generated.PtExecPath -Required ([bool]$generated.PtShimRequired)
     if ($generated.PtShimRequired) {
@@ -546,7 +557,7 @@ try {
 
     Write-Host ''
     Write-Host '[7/10] Applying per-app routing policies...' -ForegroundColor Yellow
-    $needsRoutePolicies = (($settings.RoutingMode -eq 'systemwide' -and $excludedApps.Count -gt 0) -or ($settings.RoutingMode -eq 'selectedappsonly' -and $torApps.Count -gt 0))
+    $needsRoutePolicies = (($settings.RoutingMode -eq 'systemwide' -and ($excludedApps.Count + $engineApps.Count) -gt 0) -or ($settings.RoutingMode -eq 'selectedappsonly' -and $torApps.Count -gt 0))
     if($needsRoutePolicies){
         $routePolicyBefore=Get-TTIPv4RoutePoliciesState
         $state.RoutePoliciesBefore=$routePolicyBefore; Save-TTJson -Object $state -Path $stateFile
@@ -554,6 +565,16 @@ try {
     }
 
     if($settings.RoutingMode -eq 'systemwide'){
+        if($engineApps.Count -gt 0){
+            if(-not $physicalIPv4){$physicalIPv4=Get-TTPrimarySourceIPv4 -InterfaceIndex $physicalIndex}
+            Test-TTAppBypassSupport -ExecutablePath $engineApps[0].Path -InterfaceIndex $physicalIndex
+            foreach($app in $engineApps){
+                $policyKey=Add-TTDirectAppPolicy -ExecutablePath $app.Path -InterfaceIndex $physicalIndex -SourceIPv4 $physicalIPv4 -GatewayIPv4 $gateway
+                $entry=[pscustomobject]@{Path=[string]$app.Path;Name=[string]$app.Name;PolicyKey=[string]$policyKey}
+                $state.AppBypassPolicies=@($state.AppBypassPolicies)+@($entry);Save-TTJson -Object $state -Path $stateFile
+                Write-Host "Engine direct    : $($app.Name)"
+            }
+        }
         if($excludedApps.Count -gt 0){
             foreach($app in $excludedApps){
                 $policyKey=Add-TTDirectAppPolicy -ExecutablePath $app.Path -InterfaceIndex $physicalIndex -SourceIPv4 $physicalIPv4 -GatewayIPv4 $gateway
@@ -605,7 +626,7 @@ try {
         if($settings.KillSwitch){
             # Record intent before installing, so any partial install is always cleaned up.
             $state.KillSwitchActive=$true;Save-TTJson -Object $state -Path $stateFile
-            $ksPaths=@($excludedApps|ForEach-Object{[string]$_.Path})
+            $ksPaths=@($excludedApps|ForEach-Object{[string]$_.Path})+@($engineApps|ForEach-Object{[string]$_.Path})
             $ksCount=Install-TTKillSwitch -TunnelInterfaceIndex $tunIndex -BridgeIPv4 @($bridgeConfig.IPs) -ExcludedAppPaths $ksPaths -AllowLan ([bool]$settings.KillSwitchAllowLan)
             Write-Host "Kill switch      : ON ($ksCount WFP filters; only Wintun, bridges$(if($ksPaths.Count){', excluded apps'})$(if($settings.KillSwitchAllowLan){', LAN'}) and DHCP may use the physical network)"
             # Self-test: a connection forced onto the physical adapter must now fail.

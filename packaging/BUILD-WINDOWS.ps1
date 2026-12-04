@@ -30,7 +30,7 @@ if(-not $iscc){$tool=Get-Command ISCC.exe -ErrorAction SilentlyContinue;if($tool
 if(-not $iscc){throw 'Inno Setup ISCC.exe not installed.'}
 & $iscc (Join-Path $PSScriptRoot 'VeylRoute.iss')
 if($LASTEXITCODE -ne 0){throw 'Inno Setup compilation failed.'}
-$setup=Join-Path $PSScriptRoot 'output\VeylRoute-Windows-v3.0.2-Setup.exe'
+$setup=Join-Path $PSScriptRoot 'output\VeylRoute-Windows-v3.1.0-Setup.exe'
 if(-not(Test-Path -LiteralPath $setup -PathType Leaf)){throw 'Compiled setup.exe not found.'}
 Write-Host ('Installer created: '+$setup) -ForegroundColor Green
 Write-Host ('SHA256: '+(Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash)
