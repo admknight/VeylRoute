@@ -120,7 +120,14 @@ function Get-TTSettings {
         OpenEdgeAfterConnect    = [bool](Read-Setting 'OpenEdgeAfterConnect' $false)
         FreshTorStateOnNewPC    = [bool](Read-Setting 'FreshTorStateOnNewPC' $true)
         EnableAppExclusions     = [bool](Read-Setting 'EnableAppExclusions' $true)
+        # Older installs have no ConnectionMethod: keep their saved bridges, otherwise start with Tor's built-in bridges.
+        ConnectionMethod        = ([string](Read-Setting 'ConnectionMethod' $(if (@(Get-Content -LiteralPath (Join-Path $Root 'config\bridges.txt') -ErrorAction SilentlyContinue | Where-Object { $_ -and $_.Trim() -and -not $_.Trim().StartsWith('#') }).Count -gt 0) { 'bridges' } else { 'builtin' }))).ToLowerInvariant()
+        ExitHoldMinutes         = [int](Read-Setting 'ExitHoldMinutes' 10)
     }
+    if ($settings.ConnectionMethod -notin @('bridges','builtin','snowflake','direct')) {
+        throw 'ConnectionMethod must be bridges, builtin, snowflake or direct.'
+    }
+    if ($settings.ExitHoldMinutes -notin @(10,30,60)) { $settings.ExitHoldMinutes = 10 }
 
     if ($settings.ExitCountry -notmatch '^[a-z]{2}$') {
         throw 'ExitCountry must be a two-letter ISO country code such as us.'
@@ -246,79 +253,119 @@ function Resolve-TTLayout {
     }
 }
 
+function Get-TTBuiltinBridgeLines {
+    # Tor Project's public default bridges. Prefer pt_config.json from the installed, signature-verified
+    # Tor Expert Bundle; fall back to the copy shipped with VeylRoute (config\builtin-bridges.json).
+    param([Parameter(Mandatory=$true)][string]$Root, [string]$LyrebirdPath, [Parameter(Mandatory=$true)][ValidateSet('obfs4','snowflake')][string]$Transport)
+    $candidates = @()
+    if ($LyrebirdPath) { $candidates += (Join-Path (Split-Path -Parent $LyrebirdPath) 'pt_config.json') }
+    $candidates += (Join-Path $Root 'config\builtin-bridges.json')
+    foreach ($file in $candidates) {
+        if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { continue }
+        try {
+            $json = Get-Content -LiteralPath $file -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
+            $prop = $json.bridges.PSObject.Properties[$Transport]
+            if ($prop -and @($prop.Value).Count -gt 0) { return [string[]]@($prop.Value | ForEach-Object { [string]$_ }) }
+        } catch { continue }
+    }
+    throw "Built-in $Transport bridges were not found. Update Tor from the Updates page, or reinstall VeylRoute."
+}
+
 function Get-TTBridgeConfig {
-    param([Parameter(Mandatory=$true)][string]$Root)
+    # ConnectionMethod: bridges (your obfs4/WebTunnel lines), builtin (Tor's default obfs4), snowflake, direct.
+    param([Parameter(Mandatory=$true)][string]$Root, $Settings, $Layout)
 
     $configDir = Join-Path $Root 'config'
     if (-not (Test-Path -LiteralPath $configDir)) {
         New-Item -Path $configDir -ItemType Directory -Force | Out-Null
     }
+    $method = 'bridges'
+    if ($Settings -and $Settings.PSObject.Properties['ConnectionMethod']) { $method = [string]$Settings.ConnectionMethod }
+    $lyrebird = $null
+    if ($Layout -and $Layout.PSObject.Properties['Lyrebird']) { $lyrebird = [string]$Layout.Lyrebird }
 
     $bridgeFile = Join-Path $configDir 'bridges.txt'
-    $rawLines = @()
-    if (Test-Path -LiteralPath $bridgeFile) {
-        $rawLines = @(Get-Content -LiteralPath $bridgeFile -ErrorAction Stop)
-    }
-
-    $usable = @($rawLines | Where-Object { $_ -and $_.Trim() -and -not $_.Trim().StartsWith('#') })
-
-    if ($usable.Count -eq 0) {
-        $legacyCandidates = @(
-            (Join-Path $Root 'Tor\torrc'),
-            (Join-Path $Root 'torrc')
-        )
-        foreach ($legacy in $legacyCandidates) {
-            if (Test-Path -LiteralPath $legacy) {
-                $legacyLines = @(Get-Content -LiteralPath $legacy -ErrorAction SilentlyContinue |
-                    Where-Object { $_ -match '^\s*Bridge\s+obfs4\s+' })
-                if ($legacyLines.Count -gt 0) {
-                    $usable = $legacyLines
-                    Write-TTUtf8NoBom -Path $bridgeFile -Text (($legacyLines -join "`r`n") + "`r`n")
-                    break
+    $usable = @()
+    switch ($method) {
+        'direct'    { $usable = @() }
+        'builtin'   { $usable = @(Get-TTBuiltinBridgeLines -Root $Root -LyrebirdPath $lyrebird -Transport 'obfs4') }
+        'snowflake' { $usable = @(Get-TTBuiltinBridgeLines -Root $Root -LyrebirdPath $lyrebird -Transport 'snowflake') }
+        default {
+            $rawLines = @()
+            if (Test-Path -LiteralPath $bridgeFile) {
+                $rawLines = @(Get-Content -LiteralPath $bridgeFile -ErrorAction Stop)
+            }
+            $usable = @($rawLines | Where-Object { $_ -and $_.Trim() -and -not $_.Trim().StartsWith('#') })
+            if ($usable.Count -eq 0) {
+                $legacyCandidates = @(
+                    (Join-Path $Root 'Tor\torrc'),
+                    (Join-Path $Root 'torrc')
+                )
+                foreach ($legacy in $legacyCandidates) {
+                    if (Test-Path -LiteralPath $legacy) {
+                        $legacyLines = @(Get-Content -LiteralPath $legacy -ErrorAction SilentlyContinue |
+                            Where-Object { $_ -match '^\s*Bridge\s+obfs4\s+' })
+                        if ($legacyLines.Count -gt 0) {
+                            $usable = $legacyLines
+                            Write-TTUtf8NoBom -Path $bridgeFile -Text (($legacyLines -join "`r`n") + "`r`n")
+                            break
+                        }
+                    }
                 }
+            }
+            if ($usable.Count -eq 0) {
+                throw "No bridges saved. Paste obfs4 or WebTunnel bridges, use Get bridges for me, or choose Built-in bridges or Snowflake as the connection method."
             }
         }
     }
 
-    if ($usable.Count -eq 0) {
-        throw "No obfs4 bridges were found. Put one or more bridge lines in: $bridgeFile"
-    }
-
     $normalized = New-Object 'System.Collections.Generic.List[string]'
     $ips = New-Object 'System.Collections.Generic.List[string]'
+    $transports = New-Object 'System.Collections.Generic.List[string]'
+    $engineDirect = ($method -eq 'direct')
 
     foreach ($rawLine in $usable) {
-        $line = $rawLine.Trim()
-        if ($line -match '^obfs4\s+') {
-            $line = 'Bridge ' + $line
+        $line = ([string]$rawLine).Trim()
+        if ($line -notmatch '^Bridge\s+') { $line = 'Bridge ' + $line }
+        $transport = ([regex]::Match($line, '^Bridge\s+(\S+)\s+')).Groups[1].Value.ToLowerInvariant()
+        switch ($transport) {
+            'obfs4' {
+                $match = [regex]::Match($line, '^Bridge\s+obfs4\s+((?:\d{1,3}\.){3}\d{1,3}):(\d+)\s+[0-9A-Fa-f]{40}\s+cert=\S+')
+                if (-not $match.Success) { throw "Could not parse the IPv4 obfs4 bridge line: $rawLine" }
+                $ipText = $match.Groups[1].Value
+                $port = [int]$match.Groups[2].Value
+                $parsed = $null
+                if (-not [Net.IPAddress]::TryParse($ipText, [ref]$parsed) -or $parsed.AddressFamily -ne [Net.Sockets.AddressFamily]::InterNetwork) {
+                    throw "Invalid IPv4 bridge address: $ipText"
+                }
+                if ($port -lt 1 -or $port -gt 65535) { throw "Invalid bridge port in line: $rawLine" }
+                if (-not $ips.Contains($ipText)) { $ips.Add($ipText) }
+            }
+            'webtunnel' {
+                if ($line -notmatch '^Bridge\s+webtunnel\s+\S+:\d+\s+[0-9A-Fa-f]{40}\s+.*\burl=https://[^\s]+') { throw "Could not parse the WebTunnel bridge line: $rawLine" }
+                $engineDirect = $true   # the real server is the url= host, reached by name
+            }
+            'snowflake' {
+                if ($method -ne 'snowflake') { throw "Snowflake lines are built in. Choose Snowflake as the connection method instead: $rawLine" }
+                $engineDirect = $true   # WebRTC peers and the broker have no fixed address
+            }
+            default { throw "Unsupported bridge type '$transport'. Use obfs4 or WebTunnel lines: $rawLine" }
         }
-        if ($line -notmatch '^Bridge\s+obfs4\s+') {
-            throw "Unsupported bridge line in bridges.txt. This build expects obfs4: $rawLine"
-        }
-
-        $match = [regex]::Match($line, '^Bridge\s+obfs4\s+((?:\d{1,3}\.){3}\d{1,3}):(\d+)\s+')
-        if (-not $match.Success) {
-            throw "Could not parse the IPv4 obfs4 bridge address: $rawLine"
-        }
-
-        $ipText = $match.Groups[1].Value
-        $port = [int]$match.Groups[2].Value
-        $parsed = $null
-        if (-not [Net.IPAddress]::TryParse($ipText, [ref]$parsed) -or $parsed.AddressFamily -ne [Net.Sockets.AddressFamily]::InterNetwork) {
-            throw "Invalid IPv4 bridge address: $ipText"
-        }
-        if ($port -lt 1 -or $port -gt 65535) {
-            throw "Invalid bridge port in line: $rawLine"
-        }
-
+        if ($line -match '[\r\n"]') { throw "Invalid characters in bridge line: $rawLine" }
         $normalized.Add($line)
-        if (-not $ips.Contains($ipText)) { $ips.Add($ipText) }
+        if (-not $transports.Contains($transport)) { $transports.Add($transport) }
     }
 
     return [pscustomobject]@{
-        File  = $bridgeFile
-        Lines = [string[]]$normalized.ToArray()
-        IPs   = [string[]]$ips.ToArray()
+        File         = $bridgeFile
+        Method       = $method
+        Lines        = [string[]]$normalized.ToArray()
+        IPs          = [string[]]$ips.ToArray()
+        Transports   = [string[]]$transports.ToArray()
+        UseBridges   = ($normalized.Count -gt 0)
+        # True when tor.exe/lyrebird must reach addresses that are not known in advance.
+        # Start then routes those two programs to the physical network by app and permits them in the kill switch.
+        EngineDirect = [bool]$engineDirect
     }
 }
 
@@ -466,10 +513,15 @@ function New-TTGeneratedTorrc {
     $lines.Add('GeoIPv6File ' + (ConvertTo-TTTorQuotedPath $Layout.GeoIP6))
     $exitNodeList = @($Settings.ExitCountries | ForEach-Object { '{' + [string]$_ + '}' }) -join ','
     $lines.Add('ExitNodes ' + $exitNodeList)
-    $lines.Add('UseBridges 1')
+    # Tor reuses a circuit (same exit IP) for new connections for this long. Tor's default is 10 minutes.
+    $lines.Add('MaxCircuitDirtiness ' + ([int]$Settings.ExitHoldMinutes * 60))
     $ptExec = Get-TTTorPtExecSpec -LyrebirdPath $Layout.Lyrebird
-    $lines.Add('ClientTransportPlugin obfs4 exec ' + $ptExec.ExecPath)
-    foreach ($bridge in $BridgeConfig.Lines) { $lines.Add([string]$bridge) }
+    if ($BridgeConfig.UseBridges) {
+        $lines.Add('UseBridges 1')
+        # Lyrebird from the Tor Expert Bundle implements obfs4, WebTunnel and Snowflake.
+        $lines.Add('ClientTransportPlugin ' + (@($BridgeConfig.Transports) -join ',') + ' exec ' + $ptExec.ExecPath)
+        foreach ($bridge in $BridgeConfig.Lines) { $lines.Add([string]$bridge) }
+    }
     $lines.Add('Log notice file ' + (ConvertTo-TTTorQuotedPath $log))
 
     Write-TTUtf8NoBom -Path $torrc -Text (($lines -join "`r`n") + "`r`n")

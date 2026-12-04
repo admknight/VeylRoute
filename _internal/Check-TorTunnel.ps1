@@ -45,7 +45,7 @@ try {
     $manual = @(Test-TTManualTunnelRoutes)
     if ($manual.Count -gt 0) { throw 'Old/manual tun2socks /1 routes are still present. Use START-HERE -> Stop / Disconnect or Advanced Recovery.' }
 
-    $bridges = Get-TTBridgeConfig -Root $Root
+    $bridges = Get-TTBridgeConfig -Root $Root -Settings $settings -Layout $layout
     $generated = New-TTGeneratedTorrc -Root $Root -Layout $layout -Settings $settings -BridgeConfig $bridges
     $primary = Get-TTPrimaryIPv4
     $tunIP = Select-TTTunIPv4

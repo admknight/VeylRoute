@@ -129,6 +129,35 @@ Check 'Kill switch WFP transaction validates and aborts without applying filters
     $bad=$false;try{[void](Install-TTKillSwitch -TunnelInterfaceIndex ([int]$loop[0].ifIndex) -BridgeIPv4 @('not-an-ip') -DryRun)}catch{$bad=$true}
     if(-not $bad -or (Get-TTKillSwitchFilterCount) -ne 0){throw 'Invalid bridge input must fail closed without applying filters.'}
 }
+Check 'Connection methods build the right Tor configuration' {
+    . (Join-Path $root '_internal\TorTunnel.Common.ps1')
+    $fx=Join-Path $env:TEMP ('vr-cm-'+[guid]::NewGuid().ToString('N'))
+    try {
+        [void](New-Item -ItemType Directory -Path (Join-Path $fx 'config') -Force)
+        Copy-Item -LiteralPath (Join-Path $root 'config\builtin-bridges.json') -Destination (Join-Path $fx 'config\builtin-bridges.json')
+        $lyre=Join-Path $fx 'lyrebird.exe'; [IO.File]::WriteAllText($lyre,'x')
+        $layout=[pscustomobject]@{TorExe=(Join-Path $fx 'tor.exe');Lyrebird=$lyre;GeoIP=(Join-Path $fx 'geoip');GeoIP6=(Join-Path $fx 'geoip6')}
+        $base=[pscustomobject]@{SocksPort=9050;ExitCountries=@('de');ExitHoldMinutes=30;ConnectionMethod='builtin'}
+        $b=Get-TTBridgeConfig -Root $fx -Settings $base -Layout $layout
+        if(-not $b.UseBridges -or $b.EngineDirect -or $b.IPs.Count -lt 1 -or ($b.Transports -join ',') -ne 'obfs4'){throw 'Built-in obfs4 config is wrong.'}
+        $torrc=[IO.File]::ReadAllText((New-TTGeneratedTorrc -Root $fx -Layout $layout -Settings $base -BridgeConfig $b).Torrc)
+        if($torrc -notmatch 'MaxCircuitDirtiness 1800' -or $torrc -notmatch 'ClientTransportPlugin obfs4 exec' -or $torrc -notmatch 'UseBridges 1'){throw 'Built-in torrc is wrong.'}
+        $base.ConnectionMethod='snowflake'; $s=Get-TTBridgeConfig -Root $fx -Settings $base -Layout $layout
+        if(-not $s.EngineDirect -or $s.IPs.Count -ne 0 -or ($s.Transports -join ',') -ne 'snowflake'){throw 'Snowflake config is wrong.'}
+        $base.ConnectionMethod='direct'; $d=Get-TTBridgeConfig -Root $fx -Settings $base -Layout $layout
+        $torrc=[IO.File]::ReadAllText((New-TTGeneratedTorrc -Root $fx -Layout $layout -Settings $base -BridgeConfig $d).Torrc)
+        if($d.UseBridges -or -not $d.EngineDirect -or $torrc -match 'UseBridges|ClientTransportPlugin'){throw 'Direct config must not use bridges.'}
+        $base.ConnectionMethod='bridges'
+        [IO.File]::WriteAllText((Join-Path $fx 'config\bridges.txt'),"webtunnel [2001:db8::1]:443 0123456789ABCDEF0123456789ABCDEF01234567 url=https://example.org/path ver=0.0.1`r`n")
+        $w=Get-TTBridgeConfig -Root $fx -Settings $base -Layout $layout
+        if(-not $w.EngineDirect -or ($w.Transports -join ',') -ne 'webtunnel' -or $w.IPs.Count -ne 0){throw 'WebTunnel config is wrong.'}
+        [IO.File]::WriteAllText((Join-Path $fx 'config\bridges.txt'),'')
+        $empty=$false;try{[void](Get-TTBridgeConfig -Root $fx -Settings $base -Layout $layout)}catch{$empty=$true}
+        if(-not $empty){throw 'Empty My bridges must fail before Tor starts.'}
+        $start=[IO.File]::ReadAllText((Join-Path $root '_internal\Start-TorTunnel.ps1'))
+        if(-not $start.Contains('$ksPaths=@($excludedApps|ForEach-Object{[string]$_.Path})+@($engineApps') -or -not $start.Contains('Add-TTDirectAppPolicy -ExecutablePath $app.Path')){throw 'Engine apps must be routed direct and permitted by the kill switch.'}
+    } finally { Remove-Item -LiteralPath $fx -Recurse -Force -ErrorAction SilentlyContinue }
+}
 Check 'Portable update rollback tracks partial writes' {
     $source=[IO.File]::ReadAllText((Join-Path $root '_internal\gui\TorTunnel.AppUpdate.ps1'))
     $mark=$source.IndexOf('$copied.Add($entry)')

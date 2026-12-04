@@ -1,6 +1,20 @@
 ﻿TorTunnel Universal v3.5.2 - Change Log
 =======================================================
 
+v3.6.0 (VeylRoute Nexus for Windows 3.1.0)
+- New connection methods: Built-in bridges (Tor's public obfs4 bridges, nothing to paste), Snowflake,
+  My bridges (obfs4 or WebTunnel) and Direct Tor. Get bridges for me asks the Tor Project (Connection
+  Assist) for bridges that work on your network; it connects directly and only while disconnected.
+- For Snowflake, WebTunnel and Direct Tor, tor.exe and its bridge helper reach the internet through a
+  per-app route and are the only extra programs the kill switch allows; everything else still uses Tor.
+- Keep the same exit IP for 10 minutes (Tor default), 30 minutes or 1 hour.
+- Block ads and trackers: one switch that uses AdGuard's free ad-blocking DNS, reached through Tor.
+- Redesigned Home: one clear state (Unprotected, Connecting, Connected, Interrupted), a single
+  Connect/Disconnect button, and "Verified by check.torproject.org" from the automatic status check.
+- A notice on Home shows unsaved changes and opens the page that needs saving.
+- Simpler navigation: Home, Locations, DNS & ad blocking, App routing, Connection method, Protection,
+  with Updates, Activity and Maintenance under More. Status, Health and Preflight moved to Activity.
+
 v3.5.2 (VeylRoute Nexus for Windows 3.0.2)
 - Added a system-wide kill switch using Windows Filtering Platform filters in a dedicated sublayer.
   While connected, only the Wintun tunnel, loopback, configured bridge IPs, DHCP, excluded apps and

@@ -378,13 +378,13 @@ function Set-NavActive([string]$Name) {
 function Show-Page([string]$Name) {
     if (-not $script:UiReady) { return }
     $titles = @{
-        Dashboard=@('Overview','Connection and system health at a glance');
-        Countries=@('Exit locations','Country restrictions and selection modes');
-        Dns=@('DNS protection','Secure resolver settings');
-        Apps=@('Application routing','DIRECT bypass and TOR-only application policies');
-        Bridges=@('obfs4 bridges','Bridge configuration and validation');
-        Security=@('Advanced settings','Protection controls and network tuning');
-        Updates=@('Versions & updates','Signed Tor Expert Bundle updates and rollback');
+        Dashboard=@('Home','Your connection at a glance');
+        Countries=@('Locations','Exit countries and how long to keep an exit');
+        Dns=@('DNS & ad blocking','Private DNS through Tor and ad blocking');
+        Apps=@('App routing','Apps that skip Tor, or apps that use only Tor');
+        Bridges=@('Connection method','How VeylRoute reaches the Tor network');
+        Security=@('Protection','Kill switch, leak protection and advanced tuning');
+        Updates=@('Updates','Signed Tor Expert Bundle updates and rollback');
         Activity=@('Activity log','Full diagnostic output from the existing engine');
         Maintenance=@('Maintenance','Reversible file-visibility and recovery controls');
         About=@('About VeylRoute Nexus','Application information, credits and updates')
@@ -420,7 +420,7 @@ function Get-VeylAboutMode {
 }
 function Refresh-VeylAbout {
     if(-not $script:UiReady){return}
-    $version='3.0.2'
+    $version='3.1.0'
     try{$version=(Read-Text (Join-Path $script:Root 'docs\APP-VERSION.txt')).Trim()}catch{}
     if(-not $version){$version='Unknown'}
     $mode=Get-VeylAboutMode
@@ -732,16 +732,71 @@ function Refresh-FixedChoices {
     $script:Ui.CmbFixedCountry.IsEnabled = ($script:Ui.CmbCountryMode.SelectedIndex -eq 0)
     Update-CountryCount
 }
+function Get-VeylConnectionMethod {
+    $item=$script:Ui.CmbConnectionMethod.SelectedItem
+    if ($item -and $item.Tag) { return [string]$item.Tag }
+    return 'builtin'
+}
+function Set-VeylComboByTag($Combo,[string]$Tag) {
+    for ($i=0;$i -lt $Combo.Items.Count;$i++) { if ([string]$Combo.Items[$i].Tag -eq $Tag) { $Combo.SelectedIndex=$i; return } }
+    $Combo.SelectedIndex=0
+}
+function Update-ConnectionMethodUI {
+    $method=Get-VeylConnectionMethod
+    $script:Ui.BridgeEditor.Visibility=if ($method -eq 'bridges') { [System.Windows.Visibility]::Visible } else { [System.Windows.Visibility]::Collapsed }
+    $script:Ui.ConnectionMethodNote.Text=switch ($method) {
+        'builtin'   { "Tor Project's public obfs4 bridges, included with Tor. Nothing to paste. If they are blocked where you are, try Snowflake or My bridges." }
+        'snowflake' { 'Connects through short-lived volunteer proxies and looks like a video call. Slower, but hard to block. Tor and its bridge helper are allowed past the kill switch to reach the proxies.' }
+        'bridges'   { 'Uses the obfs4 or WebTunnel lines below. Private bridges are the hardest to block. Use Get bridges for me to fetch ones that work in your country.' }
+        'direct'    { 'Connects to Tor without a bridge. Fastest, but your network can see that you use Tor and may block it.' }
+    }
+}
+function Get-VeylSettingsSnapshot {
+    # One string per page, compared with the last saved state to show the unsaved-changes notice.
+    $countries=(@($script:Selected.Keys | Sort-Object) -join ',')+'|'+$script:Ui.CmbCountryMode.SelectedIndex+'|'+[string]$script:Ui.CmbFixedCountry.SelectedItem+'|'+[bool]$script:Ui.CbStrictCountry.IsChecked+'|'+$script:Ui.CmbExitHold.SelectedIndex
+    $dns=$script:Ui.TxtDoh1.Text.Trim()+'|'+$script:Ui.TxtDoh2.Text.Trim()+'|'+$script:Ui.TxtDohEndpoint.Text.Trim()
+    $bridges=(Get-VeylConnectionMethod)+'|'+(($script:Ui.TxtBridges.Text -split '\r?\n' | ForEach-Object { $_.Trim() } | Where-Object { $_ }) -join "`n")
+    $apps=(@($script:Ui.ListApps.Items) -join '|')+'#'+(@($script:Ui.ListTorApps.Items) -join '|')+'#'+[bool]$script:Ui.CbEnableApps.IsChecked+[bool]$script:Ui.CbEnableTorApps.IsChecked+[bool]$script:Ui.CbTorAppKillSwitch.IsChecked+[bool]$script:Ui.CbBlockTorAppUdp.IsChecked
+    $security=(@('CbKillSwitch','CbKillSwitchLan','CbBlockPlainDns','CbDisableIPv6','CbEdgeKill','CbDisableQuic','CbOpenEdge','CbFreshState','CbRetry') | ForEach-Object { [bool]$script:Ui[$_].IsChecked }) -join ''
+    $security+='|'+$script:Ui.TxtSocksPort.Text.Trim()+'|'+$script:Ui.TxtRouteMetric.Text.Trim()+'|'+$script:Ui.TxtBootstrap.Text.Trim()+'|'+$script:Ui.TxtAttempts.Text.Trim()+'|'+$script:Ui.TxtProbeDelay.Text.Trim()
+    return [ordered]@{ Bridges=$bridges; Countries=$countries; Dns=$dns; Apps=$apps; Security=$security }
+}
+function Get-VeylUnsavedPage {
+    if ($null -eq $script:SavedSnapshot) { return $null }
+    try { $now=Get-VeylSettingsSnapshot } catch { return $null }
+    foreach ($key in $now.Keys) { if ([string]$now[$key] -cne [string]$script:SavedSnapshot[$key]) { return $key } }
+    return $null
+}
+function Invoke-VeylConnectionAssist {
+    # Tor Project Connection Assist (moat). Direct HTTPS to bridges.torproject.org, only while disconnected.
+    if ((Has-Session) -or (In-Progress)) { throw 'Disconnect first. Bridges are requested directly from the Tor Project, so this only runs while VeylRoute is off.' }
+    $body='{"transports":["obfs4","webtunnel"]}'
+    $old=[Net.ServicePointManager]::SecurityProtocol
+    try {
+        [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12
+        $response=Invoke-RestMethod -Uri 'https://bridges.torproject.org/moat/circumvention/settings' -Method Post -ContentType 'application/vnd.api+json' -Body $body -TimeoutSec 30 -UseBasicParsing
+    } finally { [Net.ServicePointManager]::SecurityProtocol=$old }
+    $lines=New-Object 'System.Collections.Generic.List[string]'
+    foreach ($setting in @($response.settings)) {
+        foreach ($line in @($setting.bridges.bridge_strings)) {
+            $s=([string]$line).Trim()
+            if ($s -match '^(obfs4|webtunnel)\s' -and $s -notmatch '[\r\n"]' -and -not $lines.Contains($s)) { $lines.Add($s) }
+        }
+    }
+    if ($lines.Count -eq 0) { throw 'The Tor Project did not suggest bridges for your network right now. Try Built-in bridges or Snowflake.' }
+    return ,$lines.ToArray()
+}
 function Validate-Bridges([string]$Text) {
     $count=0
     foreach ($line in ($Text -split '\r?\n')) {
         $s=$line.Trim()
         if (-not $s -or $s.StartsWith('#')) { continue }
-        if ($s -notmatch '^\s*(?:Bridge\s+)?obfs4\s+((?:\d{1,3}\.){3}\d{1,3}):(\d+)\s+') { throw 'Malformed or unsupported obfs4 entry. Preserve the complete bridge line.' }
+        if ($s -match '^\s*(?:Bridge\s+)?webtunnel\s+\S+:\d+\s+[0-9A-Fa-f]{40}\s+.*\burl=https://\S+') { $count++; continue }
+        if ($s -notmatch '^\s*(?:Bridge\s+)?obfs4\s+((?:\d{1,3}\.){3}\d{1,3}):(\d+)\s+') { throw 'Malformed or unsupported bridge line. Use complete obfs4 or WebTunnel lines.' }
         if (-not (Is-IPv4 $Matches[1]) -or [int]$Matches[2] -lt 1 -or [int]$Matches[2] -gt 65535) { throw 'A bridge IP address or port is invalid.' }
         $count++
     }
-    if ($count -lt 1) { throw 'At least one valid obfs4 bridge is required.' }
+    if ($count -lt 1) { throw 'Add at least one bridge line, or choose another connection method.' }
     return $count
 }
 function Open-OfficialBridgePage {
@@ -754,6 +809,7 @@ function Open-OfficialBridgePage {
     }
 }
 function Show-BridgeSetupOnFirstRun {
+    if ((Get-VeylConnectionMethod) -ne 'bridges') { return }
     $lines=@((Read-Text $script:BridgesPath) -split '\r?\n' | Where-Object { $_.Trim() -and -not $_.Trim().StartsWith('#') })
     if ($lines.Count -gt 0) { return }
     Show-Page 'Bridges'
@@ -905,7 +961,14 @@ function Load-Config {
     $script:Ui.TxtBridges.Text=if($liveBridgeLines.Count -eq 0){ '' }else{ $existingBridges }
     Load-Apps
     Load-TorApps
-    try { $script:Ui.BridgeCount.Text="Configured bridges: $(Validate-Bridges $script:Ui.TxtBridges.Text)" } catch { $script:Ui.BridgeCount.Text='Bridge entries require review' }
+    try { $script:Ui.BridgeCount.Text="Configured bridges: $(Validate-Bridges $script:Ui.TxtBridges.Text)" } catch { $script:Ui.BridgeCount.Text='No bridge lines yet' }
+    $savedMethod=[string](Field $script:Settings 'ConnectionMethod' $(if($liveBridgeLines.Count -gt 0){'bridges'}else{'builtin'}))
+    Set-VeylComboByTag $script:Ui.CmbConnectionMethod $savedMethod.ToLowerInvariant()
+    Set-VeylComboByTag $script:Ui.CmbExitHold ([string](Field $script:Settings 'ExitHoldMinutes' 10))
+    $script:SuppressDoh=$true
+    try { $script:Ui.CbBlockAds.IsChecked=([string]$script:Ui.CmbDohProvider.SelectedItem -eq 'AdGuard DNS (Ad blocking)') } finally { $script:SuppressDoh=$false }
+    Update-ConnectionMethodUI
+    $script:SavedSnapshot=Get-VeylSettingsSnapshot
     Set-Footer 'Configuration loaded from disk. Save to apply changes on next connection.'
 }
 
@@ -953,7 +1016,12 @@ function Save-Config([bool]$ForStart=$false) {
     $bootstrap=Parse-Integer $script:Ui.TxtBootstrap.Text 30 900 'Bootstrap timeout'
     $attempts=Parse-Integer $script:Ui.TxtAttempts.Text 1 6 'Probe attempts'
     $delay=Parse-Integer $script:Ui.TxtProbeDelay.Text 1 20 'Probe delay'
-    $bridgeCount=Validate-Bridges $script:Ui.TxtBridges.Text
+    $method=Get-VeylConnectionMethod
+    $bridgeCount=0
+    if ($method -eq 'bridges') { $bridgeCount=Validate-Bridges $script:Ui.TxtBridges.Text }
+    elseif ($script:Ui.TxtBridges.Text.Trim()) { try { $bridgeCount=Validate-Bridges $script:Ui.TxtBridges.Text } catch { throw ('Saved bridge lines need fixing even though another method is selected: '+$_.Exception.Message) } }
+    $holdItem=$script:Ui.CmbExitHold.SelectedItem
+    $exitHold=if($holdItem -and $holdItem.Tag){[int]$holdItem.Tag}else{10}
     $appsText=Apps-Text
     $torAppsText=TorApps-Text
     if($script:Ui.CmbRouteMode.SelectedIndex -eq 1 -and $script:Ui.ListTorApps.Items.Count -lt 1){
@@ -976,6 +1044,8 @@ function Save-Config([bool]$ForStart=$false) {
     Set-Field $settings 'ExitCountries' ([string[]]$codes)
     Set-Field $settings 'ExitUsePool' ($mode -eq 'pool')
     Set-Field $settings 'StrictExitCountry' ([bool]$script:Ui.CbStrictCountry.IsChecked)
+    Set-Field $settings 'ConnectionMethod' $method
+    Set-Field $settings 'ExitHoldMinutes' $exitHold
     Set-Field $settings 'DohPrimary' $d1; Set-Field $settings 'DohSecondary' $d2; Set-Field $settings 'DohTemplate' $endpoint
     Set-Field $settings 'SocksPort' $ports; Set-Field $settings 'RouteMetric' $metric; Set-Field $settings 'BootstrapTimeoutSeconds' $bootstrap
     Set-Field $settings 'BlockPlainDns' ([bool]$script:Ui.CbBlockPlainDns.IsChecked)
@@ -1033,7 +1103,9 @@ function Save-Config([bool]$ForStart=$false) {
     }
     $script:Settings=$settings; $script:Prefs=$prefs
     $summary=if ($mode -eq 'pool') { 'Tor pool: ' + ($codes -join ', ').ToUpperInvariant() } else { 'Next exit request: ' + $effective.ToUpperInvariant() }
-    Set-Footer "Saved. $summary | $bridgeCount obfs4 bridge(s)."
+    $methodLabel=switch($method){'builtin'{'built-in bridges'}'snowflake'{'Snowflake'}'direct'{'direct Tor'}default{"$bridgeCount bridge(s)"}}
+    $script:SavedSnapshot=Get-VeylSettingsSnapshot
+    Set-Footer "Saved. $summary | $methodLabel."
     [void](Refresh-VeylComponentReadiness)
     return $effective
 }
@@ -1309,14 +1381,14 @@ function Update-SessionUI {
     $busy=In-Progress
     if ($busy) {
         $label=$script:BusyAction.ToUpperInvariant()+' IN PROGRESS'
-        $script:Ui.HeroState.Text=$label
-        $script:Ui.HeroDescription.Text='Running a hidden background PowerShell worker. Routing safeguards remain controlled by the original engine.'
+        $script:Ui.HeroState.Text=switch($script:BusyAction){'Start'{'Connecting…'}'Stop'{'Disconnecting…'}'Status'{'Checking connection…'}'Health'{'Checking connection…'}default{$script:BusyAction+'…'}}
+        $script:Ui.HeroDescription.Text=if($script:BusyAction -eq 'Start'){'Building a Tor circuit. This usually takes under a minute; Snowflake can take longer.'}else{'Working in the background. Your protection settings stay in place.'}
         $script:Ui.HeaderState.Text=$label
         $script:Ui.StatusDot.Fill=$script:Window.Resources['TT.Warning']
         Set-TrayArtwork 'connecting'
     } elseif (-not (Has-Session)) {
-        $script:Ui.HeroState.Text='Disconnected'
-        $script:Ui.HeroDescription.Text='No active VeylRoute Nexus session-state file. Connect to start the protected route.'
+        $script:Ui.HeroState.Text='Unprotected'
+        $script:Ui.HeroDescription.Text='Your traffic is not going through Tor. Press Connect to start.'
         $script:Ui.HeaderState.Text='DISCONNECTED'
         $script:Ui.StatusDot.Fill=$script:Window.Resources['TT.Muted']
         Clear-StatusCards
@@ -1343,16 +1415,17 @@ function Update-SessionUI {
             $torActive=($state.TorPid -and (Get-Process -Id ([int]$state.TorPid) -ErrorAction SilentlyContinue))
             $tunActive=($state.TunPid -and (Get-Process -Id ([int]$state.TunPid) -ErrorAction SilentlyContinue))
             if ($torActive -and $tunActive) {
-                $script:Ui.HeroState.Text=if ($script:VerifiedThisSession) { 'Connected - verified' } else { 'Session active - unverified' }
-                $modeLabel=if([string]$state.RoutingMode -eq 'selectedappsonly'){'SelectedAppsOnly - system DNS is direct'}else{'SystemWide - default TCP via Tor'}
-                $script:Ui.HeroDescription.Text="Tor and tun2socks processes detected | $modeLabel | Adapter: $($state.PhysicalAlias). Run Health Check for a fresh network probe."
+                $script:Ui.HeroState.Text=if ($script:VerifiedThisSession) { 'Connected' } else { 'Connected, checking…' }
+                $modeLabel=if([string]$state.RoutingMode -eq 'selectedappsonly'){'Only your chosen apps use Tor'}else{'All apps use Tor'}
+                $exitText=if([string]$script:Ui.CardIp.Text -and [string]$script:Ui.CardIp.Text -ne '--'){" Exit $($script:Ui.CardCountry.Text) · IP $($script:Ui.CardIp.Text)"}else{''}
+                $script:Ui.HeroDescription.Text="$modeLabel.$exitText"
                 $script:Ui.HeaderState.Text=if ($script:VerifiedThisSession) { 'CONNECTED (TESTED)' } else { 'SESSION PRESENT' }
                 $script:Ui.StatusDot.Fill=if ($script:VerifiedThisSession) { $script:Window.Resources['TT.Accent'] } else { $script:Window.Resources['TT.Warning'] }
                 Set-TrayArtwork $(if ($script:VerifiedThisSession) { 'connected' } else { 'warning' })
             } else {
                 $script:VerifiedThisSession=$false
-                $script:Ui.HeroState.Text='Session degraded'
-                $script:Ui.HeroDescription.Text='One or more managed processes are missing. Leave fail-closed routing intact; use Health, Disconnect or Recovery.'
+                $script:Ui.HeroState.Text='Interrupted'
+                $script:Ui.HeroDescription.Text='Tor or the tunnel stopped. Your traffic stays blocked so nothing leaks. Disconnect, then connect again.'
                 $script:Ui.HeaderState.Text='DEGRADED - CHECK'
                 $script:Ui.StatusDot.Fill=$script:Window.Resources['TT.Warning']
                 Set-TrayArtwork 'warning'
@@ -1367,6 +1440,25 @@ function Update-SessionUI {
         }
     }
     $script:Ui.BtnStart.IsEnabled=(-not $busy -and -not (Has-Session))
+    $showStop=((Has-Session) -or ($busy -and $script:BusyAction -eq 'Start'))
+    $script:Ui.BtnStart.Visibility=if($showStop){[System.Windows.Visibility]::Collapsed}else{[System.Windows.Visibility]::Visible}
+    $script:Ui.BtnStop.Visibility=if($showStop){[System.Windows.Visibility]::Visible}else{[System.Windows.Visibility]::Collapsed}
+    if ((Has-Session) -and -not $busy) {
+        $script:Ui.HeroVerified.Visibility=[System.Windows.Visibility]::Visible
+        if ($script:VerifiedThisSession) {
+            $script:Ui.HeroVerified.Text=[string][char]0x2713+' Verified by check.torproject.org'
+            $script:Ui.HeroVerified.Foreground=$script:Window.Resources['TT.Accent']
+        } else {
+            $script:Ui.HeroVerified.Text='Checking with check.torproject.org…'
+            $script:Ui.HeroVerified.Foreground=$script:Window.Resources['TT.Muted']
+        }
+    } else { $script:Ui.HeroVerified.Visibility=[System.Windows.Visibility]::Collapsed }
+    $script:UnsavedPage=Get-VeylUnsavedPage
+    if ($script:UnsavedPage) {
+        $pageLabel=@{Bridges='Connection method';Countries='Locations';Dns='DNS & ad blocking';Apps='App routing';Security='Protection'}[$script:UnsavedPage]
+        $script:Ui.BtnUnsaved.Content="Unsaved changes in $pageLabel. Review and save"
+        $script:Ui.BtnUnsaved.Visibility=[System.Windows.Visibility]::Visible
+    } else { $script:Ui.BtnUnsaved.Visibility=[System.Windows.Visibility]::Collapsed }
     $script:Ui.BtnNewCircuit.IsEnabled=(-not $busy -and (Has-Session) -and $script:VerifiedThisSession)
     $script:Ui.BtnStop.IsEnabled=($(if($busy){($script:BusyAction -eq 'Start' -and -not $script:CancelRequested)}else{(Has-Session)}))
     $script:Ui.LblBtnStop.Text=if($busy -and $script:BusyAction -eq 'Start'){'Cancel connection'}else{'Disconnect'}
@@ -2239,6 +2331,7 @@ function Wire-Events {
         }
     })
     $script:Ui.CmbDohProvider.Add_SelectionChanged({
+        $script:Ui.CbBlockAds.IsChecked=([string]$script:Ui.CmbDohProvider.SelectedItem -eq 'AdGuard DNS (Ad blocking)')
         if ($script:SuppressDoh) { return }
         $name=[string]$script:Ui.CmbDohProvider.SelectedItem
         foreach ($preset in $script:DohPresets) {
@@ -2255,6 +2348,28 @@ function Wire-Events {
         $script:Ui[$box].Add_TextChanged({ if ($script:UiReady) { Update-DohPresetFromText } })
     }
     $script:Ui.BtnGetBridges.Add_Click({ Open-OfficialBridgePage })
+    $script:Ui.CmbConnectionMethod.Add_SelectionChanged({ if($script:UiReady){ Update-ConnectionMethodUI; Update-SessionUI } })
+    $script:Ui.BtnUnsaved.Add_Click({ if($script:UnsavedPage){ Show-Page $script:UnsavedPage; Set-Footer 'Review the highlighted page, then press Save.' } })
+    $script:Ui.CbBlockAds.Add_Click({
+        if($script:SuppressDoh){return}
+        $name=if([bool]$script:Ui.CbBlockAds.IsChecked){'AdGuard DNS (Ad blocking)'}else{'Cloudflare'}
+        $script:Ui.CmbDohProvider.SelectedItem=$name
+        Set-Footer 'Ad blocking changed. Save to apply it on the next connection.'
+    })
+    $script:Ui.BtnAssistBridges.Add_Click({
+        $cursor=$script:Window.Cursor
+        try {
+            $script:Window.Cursor=[System.Windows.Input.Cursors]::Wait
+            Set-Footer 'Asking the Tor Project for bridges that work on your network…'
+            $lines=Invoke-VeylConnectionAssist
+            $script:Ui.TxtBridges.Text=(($lines -join "`r`n")+"`r`n")
+            Set-VeylComboByTag $script:Ui.CmbConnectionMethod 'bridges'
+            Update-ConnectionMethodUI
+            $script:Ui.BridgeCount.Text="$($lines.Count) bridge(s) received. Press Save to use them."
+            Set-Footer "$($lines.Count) bridge(s) received from the Tor Project. Press Save to use them."
+        } catch { Notice ('Could not get bridges: '+$_.Exception.Message) 'Get bridges for me' ([System.Windows.MessageBoxImage]::Warning) }
+        finally { $script:Window.Cursor=$cursor }
+    })
     $script:Ui.BtnPasteBridges.Add_Click({ Paste-BridgesFromClipboard })
     $script:Ui.TxtBridges.Add_PreviewKeyDown({
         param($sender,[System.Windows.Input.KeyEventArgs]$keyEventArgs)
@@ -2529,6 +2644,7 @@ function GUI-Startup {
     $script:App.ShutdownMode=[System.Windows.ShutdownMode]::OnMainWindowClose
     $script:App.Add_SessionEnding({ $script:ExitRequested=$true })
     $names=@(
+        'HeroVerified','BtnUnsaved','CmbExitHold','CbBlockAds','CmbConnectionMethod','ConnectionMethodNote','BridgeEditor','BtnAssistBridges',
         'BtnTheme','LblTheme','BtnSetupGuide','BtnAbout','BtnExitGui','CmbRouteMode','LblRouteWarning','AutoRefreshNotice','UpdateStage','BtnPrepareUpdate','BtnImportSignedUpdate','BtnInstallUpdate','BtnRollbackUpdate','HeaderTitle','HeaderSubtitle','HeaderState','StatusDot','HeroState','HeroDescription','FooterText',
         'DashboardLastAction','PrivacyHeadline','PrivacyCheckedAt','BtnPrivacyRecheck','PrivacyTorValue','PrivacyTorNote','PrivacyDnsValue','PrivacyDnsNote',
         'PrivacyLeakValue','PrivacyLeakNote','PrivacyIpv6Value','PrivacyIpv6Note','PrivacyFirewallValue','PrivacyFirewallNote','PrivacyRemedy',
